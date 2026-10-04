@@ -33,11 +33,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
       - name: Run Cargo Audit Check
-        uses: rustsec/audit-check@v1.4.1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          path: src-tauri/Cargo.lock
+        run: cargo audit --file src-tauri/Cargo.lock
 
   npm-audit:
     name: NPM Production Vulnerability Audit
