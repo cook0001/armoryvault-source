@@ -29,8 +29,34 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  create-release:
+    name: Initialize Release Draft
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Initialize Draft Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
+        run: |
+          IS_BETA="false"
+          if echo "$TAG_NAME" | grep -q -- "-beta"; then
+            IS_BETA="true"
+          fi
+          echo "Initializing draft release for $TAG_NAME (Prerelease: $IS_BETA)..."
+          gh release view "$TAG_NAME" || gh release create "$TAG_NAME" \
+            --title "ArmoryVault Tauri $TAG_NAME" \
+            --body "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
+            --draft \
+            --prerelease="$IS_BETA"
+
   build-tauri:
     name: Build (${{ matrix.platform }})
+    needs: [create-release]
+    if: always() && !contains(needs.create-release.result, 'failure') && !contains(needs.create-release.result, 'cancelled')
     strategy:
       fail-fast: false
       matrix:
@@ -97,10 +123,10 @@ jobs:
         with:
           args: ${{ matrix.args }}
           tagName: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
-          releaseName: 'ArmoryVault Beta __VERSION__'
-          releaseBody: 'Automated cross-platform build from beta branch. See CHANGELOG.md for details.'
+          releaseName: 'ArmoryVault Tauri __VERSION__'
+          releaseBody: 'Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes.'
           releaseDraft: true
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-beta') || contains(inputs.tag_name, '-beta') }}
 
       - name: Upload Installer Artifacts
         uses: actions/upload-artifact@v7
@@ -121,10 +147,10 @@ jobs:
           if-no-files-found: warn
 
   notify-store:
-    name: Notify ArmsTrader Store
+    name: Notify ArmsTrader Store & Finalize Release
     needs: [build-tauri]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true') && !contains(needs.build-tauri.result, 'cancelled')
     steps:
       - name: Download all installer artifacts
         uses: actions/download-artifact@v7
@@ -134,7 +160,7 @@ jobs:
       - name: Generate and Upload SHA-256 Checksums
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
         run: |
           echo "Generating SHA-256 checksums for release installers..."
           cd release-artifacts
@@ -154,17 +180,25 @@ jobs:
       - name: Undraft & Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
         run: |
-          echo "Promoting draft release $TAG_NAME to public latest release..."
-          gh release edit "$TAG_NAME" --draft=false --prerelease=false --latest || true
+          echo "Promoting release $TAG_NAME to public production release..."
+          IS_PRERELEASE="false"
+          if echo "$TAG_NAME" | grep -q -- "-beta"; then
+            IS_PRERELEASE="true"
+          fi
+          gh release edit "$TAG_NAME" \
+            --title "ArmoryVault Tauri $TAG_NAME" \
+            --draft=false \
+            --prerelease="$IS_PRERELEASE" \
+            --latest=$([ "$IS_PRERELEASE" = "false" ] && echo "true" || echo "false") || true
 
       - name: Trigger ArmsTrader Store Direct Sync
         env:
           ARMSTRADER_WEBHOOK_KEY: ${{ secrets[format('{0}', 'ARMSTRADER_WEBHOOK_KEY')] }}
           ADMIN_API_KEY: ${{ secrets[format('{0}', 'ADMIN_API_KEY')] }}
           ARMSTRADER_DISPATCH_TOKEN: ${{ secrets[format('{0}', 'ARMSTRADER_DISPATCH_TOKEN')] }}
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
         run: |
           echo "ArmoryVault build completed. Attempting to trigger ArmsTrader Store release sync..."
           KEY="${ARMSTRADER_WEBHOOK_KEY:-$ADMIN_API_KEY}"

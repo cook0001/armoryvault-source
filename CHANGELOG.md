@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.1.3] - 2026-10-04
+
+### CI & Build Automation
+- **Standardized Production Desktop Release Naming (`.github/workflows/build-all.yml`)**:
+  - Re-branded installer releases to `ArmoryVault Tauri __VERSION__`, retiring legacy "Beta" and "from beta branch" labels following the retirement of the Electron build stream at v3.0.0.
+  - Dynamically resolved `prerelease` and `latest` GitHub release flags, ensuring standard version tags are flagged as official latest production releases and reserving the pre-release designation strictly for `-beta` tags.
+  - Added an upfront `create-release` initialization job before the matrix builders start, completely eliminating the concurrent draft release creation race condition across multi-platform runners.
+
 ## [3.1.2] - 2026-10-04
 
 ### CI & Build Automation
