@@ -2,7 +2,7 @@ use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -85,7 +85,7 @@ impl VaultCrypto {
 
     /// Initializes a new vault with password, returning the 64-character recovery code
     pub fn setup_vault(&mut self, password: &str, initial_json: &str) -> Result<String, String> {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
 
         let mut master_key = [0u8; 32];
         rng.fill_bytes(&mut master_key);
@@ -101,10 +101,10 @@ impl VaultCrypto {
 
         let cipher = Aes256Gcm::new_from_slice(&derived_key)
             .map_err(|e| format!("Cipher init error: {}", e))?;
-        let nonce = Nonce::from_slice(&iv);
+        let nonce = Nonce::from(iv);
 
         let ciphertext_with_tag = cipher
-            .encrypt(nonce, master_key.as_ref())
+            .encrypt(&nonce, master_key.as_ref())
             .map_err(|e| format!("Encryption error: {}", e))?;
 
         let (encrypted_master_key, auth_tag) =
@@ -123,10 +123,10 @@ impl VaultCrypto {
 
         let data_cipher = Aes256Gcm::new_from_slice(&master_key)
             .map_err(|e| format!("Data cipher error: {}", e))?;
-        let data_nonce = Nonce::from_slice(&data_iv);
+        let data_nonce = Nonce::from(data_iv);
 
         let enc_data_with_tag = data_cipher
-            .encrypt(data_nonce, initial_json.as_bytes())
+            .encrypt(&data_nonce, initial_json.as_bytes())
             .map_err(|e| format!("Data encryption error: {}", e))?;
 
         let (encrypted_data, data_tag) = enc_data_with_tag.split_at(enc_data_with_tag.len() - 16);
@@ -169,13 +169,13 @@ impl VaultCrypto {
 
         let derived_key = Self::derive_key(password, &salt);
         let cipher = Aes256Gcm::new_from_slice(&derived_key).map_err(|e| e.to_string())?;
-        let nonce = Nonce::from_slice(&iv);
+        let nonce = Nonce::try_from(iv.as_slice()).map_err(|e| e.to_string())?;
 
         let mut combined_mk = enc_mk;
         combined_mk.extend_from_slice(&auth_tag);
 
         let decrypted_mk = cipher
-            .decrypt(nonce, combined_mk.as_ref())
+            .decrypt(&nonce, combined_mk.as_ref())
             .map_err(|_| "Incorrect master password".to_string())?;
 
         if decrypted_mk.len() != 32 {
@@ -229,13 +229,13 @@ impl VaultCrypto {
         let enc_data = hex::decode(&file_payload.encrypted_data).map_err(|e| e.to_string())?;
 
         let cipher = Aes256Gcm::new_from_slice(master_key).map_err(|e| e.to_string())?;
-        let nonce = Nonce::from_slice(&data_iv);
+        let nonce = Nonce::try_from(data_iv.as_slice()).map_err(|e| e.to_string())?;
 
         let mut combined_data = enc_data;
         combined_data.extend_from_slice(&data_tag);
 
         let decrypted = cipher
-            .decrypt(nonce, combined_data.as_ref())
+            .decrypt(&nonce, combined_data.as_ref())
             .map_err(|_| "Failed to decrypt vault data payload".to_string())?;
 
         String::from_utf8(decrypted).map_err(|e| format!("UTF-8 decode error: {}", e))
@@ -250,7 +250,7 @@ impl VaultCrypto {
     ) -> Result<Option<String>, String> {
         let current_data = self.unlock_vault(current_password)?;
 
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let master_key = if regenerate_recovery_key {
             let mut mk = [0u8; 32];
             rng.fill_bytes(&mut mk);
@@ -267,10 +267,10 @@ impl VaultCrypto {
         rng.fill_bytes(&mut iv);
 
         let cipher = Aes256Gcm::new_from_slice(&derived_key).map_err(|e| e.to_string())?;
-        let nonce = Nonce::from_slice(&iv);
+        let nonce = Nonce::from(iv);
 
         let ciphertext_with_tag = cipher
-            .encrypt(nonce, master_key.as_ref())
+            .encrypt(&nonce, master_key.as_ref())
             .map_err(|e| e.to_string())?;
 
         let (encrypted_master_key, auth_tag) =
@@ -288,10 +288,10 @@ impl VaultCrypto {
         rng.fill_bytes(&mut data_iv);
 
         let data_cipher = Aes256Gcm::new_from_slice(&master_key).map_err(|e| e.to_string())?;
-        let data_nonce = Nonce::from_slice(&data_iv);
+        let data_nonce = Nonce::from(data_iv);
 
         let enc_data_with_tag = data_cipher
-            .encrypt(data_nonce, current_data.as_bytes())
+            .encrypt(&data_nonce, current_data.as_bytes())
             .map_err(|e| e.to_string())?;
 
         let (encrypted_data, data_tag) = enc_data_with_tag.split_at(enc_data_with_tag.len() - 16);
@@ -332,16 +332,16 @@ impl VaultCrypto {
             .as_ref()
             .ok_or_else(|| "Cannot encrypt: vault metadata is missing".to_string())?;
 
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let mut data_iv = [0u8; 12];
         rng.fill_bytes(&mut data_iv);
 
         let data_cipher = Aes256Gcm::new_from_slice(&master_key)
             .map_err(|e| format!("Data cipher error: {}", e))?;
-        let data_nonce = Nonce::from_slice(&data_iv);
+        let data_nonce = Nonce::from(data_iv);
 
         let enc_data_with_tag = data_cipher
-            .encrypt(data_nonce, json_payload.as_bytes())
+            .encrypt(&data_nonce, json_payload.as_bytes())
             .map_err(|e| format!("Data encryption error: {}", e))?;
 
         let (encrypted_data, data_tag) = enc_data_with_tag.split_at(enc_data_with_tag.len() - 16);
@@ -426,7 +426,7 @@ impl VaultCrypto {
 /// Encrypts an arbitrary string payload using token + PBKDF2-HMAC-SHA256 + AES-256-GCM.
 /// Formats as an authenticated `armoryvault_encrypted_payload` envelope matching Mobile WebCrypto.
 pub fn encrypt_with_token(plaintext: &str, token: &str) -> Result<serde_json::Value, String> {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     let mut salt = [0u8; 16];
     rng.fill_bytes(&mut salt);
@@ -438,10 +438,10 @@ pub fn encrypt_with_token(plaintext: &str, token: &str) -> Result<serde_json::Va
 
     let cipher = Aes256Gcm::new_from_slice(&derived_key)
         .map_err(|e| format!("Cipher init error: {}", e))?;
-    let nonce = Nonce::from_slice(&iv);
+    let nonce = Nonce::from(iv);
 
     let ciphertext_with_tag = cipher
-        .encrypt(nonce, plaintext.as_bytes())
+        .encrypt(&nonce, plaintext.as_bytes())
         .map_err(|e| format!("Encryption error: {}", e))?;
 
     let now_iso = chrono::Utc::now().to_rfc3339();
@@ -550,7 +550,7 @@ pub fn decrypt_with_token(envelope: &serde_json::Value, token: &str) -> Result<S
     let derived_key = VaultCrypto::derive_key_with_rounds(token, &salt, iterations);
     let cipher = Aes256Gcm::new_from_slice(&derived_key)
         .map_err(|e| format!("Cipher init error: {}", e))?;
-    let nonce = Nonce::from_slice(&iv);
+    let nonce = Nonce::try_from(iv.as_slice()).map_err(|e| e.to_string())?;
 
     // Build candidate ciphertext slices (with 16-byte auth tag appended for Aes256Gcm)
     let mut candidates: Vec<Vec<u8>> = Vec::new();
@@ -586,7 +586,7 @@ pub fn decrypt_with_token(envelope: &serde_json::Value, token: &str) -> Result<S
         if ct_with_tag.len() < 16 {
             continue;
         }
-        match cipher.decrypt(nonce, ct_with_tag.as_slice()) {
+        match cipher.decrypt(&nonce, ct_with_tag.as_slice()) {
             Ok(decrypted_bytes) => {
                 return String::from_utf8(decrypted_bytes)
                     .map_err(|e| format!("UTF-8 decode error: {}", e));
@@ -656,8 +656,8 @@ mod tests {
         let derived_key = VaultCrypto::derive_key_with_rounds(token, &salt, iterations);
 
         let cipher = Aes256Gcm::new_from_slice(&derived_key).unwrap();
-        let nonce = Nonce::from_slice(&iv);
-        let ct_with_tag = cipher.encrypt(nonce, plaintext.as_bytes()).unwrap();
+        let nonce = Nonce::from(iv);
+        let ct_with_tag = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
 
         let (ct_bytes, tag_bytes) = ct_with_tag.split_at(ct_with_tag.len() - 16);
         let ct_base64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, ct_bytes);
@@ -692,8 +692,8 @@ mod tests {
         let derived_key = VaultCrypto::derive_key_with_rounds(token, &salt, iterations);
 
         let cipher = Aes256Gcm::new_from_slice(&derived_key).unwrap();
-        let nonce = Nonce::from_slice(&iv);
-        let ct_with_tag = cipher.encrypt(nonce, plaintext.as_bytes()).unwrap();
+        let nonce = Nonce::from(iv);
+        let ct_with_tag = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
 
         let (ct_bytes, tag_bytes) = ct_with_tag.split_at(ct_with_tag.len() - 16);
         let ct_base64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, ct_bytes);

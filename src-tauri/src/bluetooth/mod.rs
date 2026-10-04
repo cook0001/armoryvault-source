@@ -205,18 +205,18 @@ fn derive_key_from_pin(pin: &str) -> [u8; 32] {
 pub fn encrypt_with_pin(data: &[u8], pin: &str) -> Result<Vec<u8>, String> {
     use aes_gcm::aead::{Aead, KeyInit};
     use aes_gcm::{Aes256Gcm, Nonce};
-    use rand::RngCore;
+    use rand::Rng;
 
     let key = derive_key_from_pin(pin);
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Failed to initialize AES-GCM: {}", e))?;
 
     let mut nonce_bytes = [0u8; 12];
-    rand::thread_rng().fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    rand::rng().fill_bytes(&mut nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
 
     let ciphertext = cipher
-        .encrypt(nonce, data)
+        .encrypt(&nonce, data)
         .map_err(|e| format!("Encryption error: {}", e))?;
 
     // Format: [12 bytes nonce] + [ciphertext + tag]
@@ -240,11 +240,11 @@ pub fn decrypt_with_pin(data: &[u8], pin: &str) -> Result<Vec<u8>, String> {
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Failed to initialize AES-GCM: {}", e))?;
 
-    let nonce = Nonce::from_slice(&data[0..12]);
+    let nonce = Nonce::try_from(&data[0..12]).map_err(|e| e.to_string())?;
     let ciphertext = &data[12..];
 
     let plaintext = cipher
-        .decrypt(nonce, ciphertext)
+        .decrypt(&nonce, ciphertext)
         .map_err(|_| "Decryption failed: incorrect PIN or corrupted data".to_string())?;
 
     Ok(plaintext)

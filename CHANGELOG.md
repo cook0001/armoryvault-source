@@ -24,6 +24,13 @@
   - Bumped `dirs` to `6.0.0` (PR #31).
   - Bumped `base64` to `0.23.1` (PR #33).
   - Bumped `rfd` to `0.17.2` (PR #23).
+- **Backend Cargo Crates - Wave 2 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
+  - Bumped `hmac` to `0.13.0` (PR #35).
+  - Bumped `pbkdf2` to `0.13.0` (PR #25).
+  - Bumped `aes-gcm` to `0.11.1` (PR #26).
+  - Bumped `rand` to `0.10.2` (PR #30).
+  - Bumped `sha2` to `0.11.0` to harmonize with `digest 0.11` and `hybrid-array 0.4`.
+  - Adapted cryptographic trait references (`&Nonce`, `Nonce::from`, `Nonce::try_from`) and RNG instantiation (`rand::rng()`).
 
 ### Fixed
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
