@@ -1,9 +1,16 @@
 import { Firearm } from '../types';
 
-/** Escapes a CSV field per RFC 4180: wraps in quotes and doubles any internal quotes. */
-const escapeCSV = (value: string | number | null | undefined): string => {
+/**
+ * Escapes a CSV field per RFC 4180 and protects against CSV/formula injection (CWE-1236).
+ * Wraps in quotes, doubles any internal quotes, and prefixes dangerous formula
+ * operators (=, +, -, @, \t, \r) with a single-quote escape.
+ */
+export const escapeCSV = (value: string | number | null | undefined): string => {
   if (value === null || value === undefined) return '""';
-  const str = String(value);
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
   return '"' + str.replace(/"/g, '""') + '"';
 };
 

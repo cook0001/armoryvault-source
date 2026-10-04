@@ -50,10 +50,6 @@ export default defineConfig(() => ({
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
-      '**/src/utils/activityLogDatabase.test.ts',
-      '**/src/utils/moduleDataManager.test.ts',
-      '**/src/utils/skuDatabase.test.ts',
-      '**/src/utils/zipBackup.test.ts',
     ],
   },
 }));

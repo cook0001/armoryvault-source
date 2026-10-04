@@ -2,12 +2,30 @@
 
 ## [Unreleased]
 
+### Security
+- **LAN Sync Daemon Hardening (`src-tauri/src/server/mod.rs`)**:
+  - Implemented mandatory companion token authorization on `/api/inventory/cache`, `/api/inventory/summary`, `/api/storage-locations`, and `/api/pair`.
+  - Restricted CORS origins strictly to native Tauri webview origins, eliminating cross-origin browser exfiltration and DNS rebinding vectors.
+  - Removed unauthenticated token leakage and automatic device pairing on `GET /api/pair`.
+- **Content Security Policy (`src-tauri/tauri.conf.json`)**:
+  - Replaced disabled CSP (`null`) with a hardened Content Security Policy enforcing origin restrictions on scripts, styles, fonts, and network connections.
+- **Media Path Traversal Defense (`src-tauri/src/storage/media.rs`)**:
+  - Sanitized target filenames with `Path::file_name()` in `save_base64_photo` and `save_base64_document` against path traversal (`CWE-22`).
+- **CSV Formula Injection Mitigation (`src/utils/csvExport.ts`, `src/utils/csvExport.test.ts`)**:
+  - Escaped leading formula operators (`=`, `+`, `-`, `@`, `\t`, `\r`) per OWASP CWE-1236 guidelines with accompanying test coverage.
+
 ### Changed
 - **Frontend Dependencies (`package.json`, `package-lock.json`)**:
   - Bumped production dependencies: `lucide-react` to `^1.48.0`, `react-router-dom` to `^7.18.4`, and `react-window` to `^2.3.3` (PR #37).
   - Bumped dev dependencies: `typescript` to `~7.0.2`, `vite` to `^8.3.1`, `vitest` to `^5.0.2`, `jsdom` to `^30.1.1`, `@types/node` to `^26.6.2`, and `@types/react-window` to `^2.0.0` (PR #38).
 - **CI / GitHub Actions Workflows (`.github/workflows/build-all.yml`, `.github/workflows/qc.yml`)**:
   - Updated GitHub Actions runners: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, and `tauri-apps/tauri-action@v1` (PR #29).
+
+### Refactored
+- **Modular CSV Import Architecture (`src/utils/csvImport.ts`, `src/utils/csvEntityTransformers.ts`)**:
+  - Decomposed 998-line `csvImport.ts` by extracting entity transformers and duplicate resolvers into `csvEntityTransformers.ts` (dropping file length to 650 lines, compliant with Rule 9).
+- **Retired Dead Electron Tests (`vite.config.ts`)**:
+  - Removed 4 legacy Electron test files and cleaned up Vitest exclusions.
 
 ## [3.1.0] - 2026-09-20
 

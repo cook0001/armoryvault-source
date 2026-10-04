@@ -25,8 +25,15 @@ impl CompanionServer {
     pub async fn run(app_handle: tauri::AppHandle) {
         let state = ServerState { app_handle };
 
+        let allowed_origins = [
+            axum::http::HeaderValue::from_static("tauri://localhost"),
+            axum::http::HeaderValue::from_static("https://tauri.localhost"),
+            axum::http::HeaderValue::from_static("http://localhost:1420"),
+            axum::http::HeaderValue::from_static("http://127.0.0.1:1420"),
+        ];
+
         let cors = CorsLayer::new()
-            .allow_origin(Any)
+            .allow_origin(allowed_origins)
             .allow_methods(Any)
             .allow_headers(Any);
 
@@ -186,6 +193,60 @@ fn get_or_create_device_id(device_name: &str, device_type: &str) -> String {
     hasher.update(device_type.as_bytes());
     let hash = hex::encode(hasher.finalize());
     format!("device-{}", &hash[..16])
+}
+
+fn is_authorized_companion(
+    client_token: Option<&str>,
+    device_id: Option<&str>,
+    app_state: &AppState,
+) -> bool {
+    let token = match client_token {
+        Some(t) if !t.trim().is_empty() => t.trim(),
+        _ => return false,
+    };
+
+    // 1. Verify against active desktop in-memory pairing token
+    if let Ok(pt_guard) = app_state.pairing_token.lock() {
+        if let Some(ref st) = *pt_guard {
+            if st == token {
+                return true;
+            }
+        }
+    }
+
+    // 2. Verify against database-stored vault token in SQLite
+    let db_token = app_state
+        .with_db(|conn| crate::storage::InventoryStore::get_or_create_vault_token(conn).map_err(|e| e.to_string()))
+        .ok();
+    if let Some(ref dt) = db_token {
+        if dt == token {
+            return true;
+        }
+    }
+
+    // 3. Verify against paired_devices table in SQLite
+    let is_paired = app_state
+        .with_db(|conn| {
+            let matched = if let Some(did) = device_id {
+                conn.query_row(
+                    "SELECT 1 FROM paired_devices WHERE (id = ?1 OR device_token = ?2) AND (device_token = ?2 OR device_key = ?2)",
+                    rusqlite::params![did, token],
+                    |_| Ok(true),
+                )
+                .unwrap_or(false)
+            } else {
+                conn.query_row(
+                    "SELECT 1 FROM paired_devices WHERE device_token = ?1 OR device_key = ?1",
+                    rusqlite::params![token],
+                    |_| Ok(true),
+                )
+                .unwrap_or(false)
+            };
+            Ok(matched)
+        })
+        .unwrap_or(false);
+
+    is_paired
 }
 
 fn maybe_encrypt_response(
@@ -396,6 +457,39 @@ async fn handle_pair(
         .or(payload.device_token_camel.as_deref())
         .or(payload.token.as_deref());
 
+    let client_token = extract_token(&headers, &query, None);
+    let provided_token = payload
+        .device_token
+        .as_deref()
+        .or(payload.device_token_camel.as_deref())
+        .or(payload.token.as_deref())
+        .or(payload.passphrase.as_deref())
+        .or_else(|| client_token.as_deref());
+
+    // Check if device is already registered or provided valid token matching desktop
+    let is_already_paired = app_state
+        .with_db(|conn| {
+            let matched: bool = conn
+                .query_row(
+                    "SELECT 1 FROM paired_devices WHERE id = ?1",
+                    rusqlite::params![device_id],
+                    |_| Ok(true),
+                )
+                .unwrap_or(false);
+            Ok(matched)
+        })
+        .unwrap_or(false);
+
+    if !is_already_paired && provided_token != Some(&server_token) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "success": false,
+                "error": "Forbidden: Invalid or missing pairing token. Please scan the QR code displayed on ArmoryVault Desktop."
+            })),
+        );
+    }
+
     // Persist to paired_devices SQLite registry and determine if newly registered
     let is_new = app_state
         .with_db_mut(|conn| {
@@ -452,53 +546,33 @@ async fn handle_pair_get(
     Query(query): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let app_state = state.app_handle.state::<AppState>();
+    let client_token = extract_token(&headers, &query, None);
     let device_name = extract_device_name(&headers, &query, None);
-
-    let server_token = {
-        let mut pt_guard = app_state.pairing_token.lock().unwrap();
-        if pt_guard.is_none() {
-            let token_from_db = app_state
-                .with_db(|conn| crate::storage::InventoryStore::get_or_create_vault_token(conn).map_err(|e| e.to_string()))
-                .ok();
-            *pt_guard = token_from_db.or_else(|| Some(hex::encode(rand::random::<[u8; 16]>())));
-        }
-        pt_guard.clone().unwrap()
-    };
-
-    let client_ip = extract_client_ip(&headers);
     let device_type = infer_device_type(&headers, &device_name);
     let device_id = get_or_create_device_id(&device_name, &device_type);
 
+    let is_authorized = is_authorized_companion(client_token.as_deref(), Some(&device_id), &app_state);
+
+    if !is_authorized {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "success": false,
+                "status": "unpaired",
+                "vaultName": "ArmoryVault",
+                "device": device_name,
+                "host": get_hostname(),
+                "isLocked": app_state.is_locked(),
+                "error": "Unauthorized: Device is not paired or pairing token is invalid"
+            })),
+        );
+    }
+
+    let client_ip = extract_client_ip(&headers);
     let _ = app_state.with_db(|conn| {
-        let is_already_paired: bool = conn
-            .query_row(
-                "SELECT 1 FROM paired_devices WHERE id = ?1",
-                rusqlite::params![device_id],
-                |_| Ok(true),
-            )
-            .unwrap_or(false);
-
-        if is_already_paired {
-            crate::storage::InventoryStore::update_paired_device_activity(conn, &device_id, Some(&client_ip))
-                .map_err(|e| e.to_string())
-        } else {
-            crate::storage::InventoryStore::upsert_paired_device(
-                conn,
-                &device_id,
-                &device_name,
-                &device_type,
-                &client_ip,
-                Some(&server_token),
-                None,
-            )
-            .map(|_| ())
+        crate::storage::InventoryStore::update_paired_device_activity(conn, &device_id, Some(&client_ip))
             .map_err(|e| e.to_string())
-        }
     });
-
-    // NOTE: Do not emit "device-paired" on GET /api/pair. GET is an idempotent status check.
-
-    let hostname = get_hostname();
 
     (
         StatusCode::OK,
@@ -507,10 +581,8 @@ async fn handle_pair_get(
             "status": "paired",
             "vaultName": "ArmoryVault",
             "device": device_name,
-            "host": hostname,
+            "host": get_hostname(),
             "isLocked": app_state.is_locked(),
-            "token": server_token,
-            "pairingToken": server_token,
             "installedModules": get_installed_modules()
         })),
     )
@@ -600,6 +672,17 @@ async fn handle_summary(
     let client_ip = extract_client_ip(&headers);
     let device_type = infer_device_type(&headers, &device_name);
     let device_id = get_or_create_device_id(&device_name, &device_type);
+
+    if !is_authorized_companion(client_token.as_deref(), Some(&device_id), &app_state) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "success": false,
+                "error": "Unauthorized: Missing or invalid companion pairing token"
+            })),
+        );
+    }
+
     let _ = app_state.with_db(|conn| {
         let _ = crate::storage::InventoryStore::update_paired_device_activity(conn, &device_id, Some(&client_ip));
         Ok::<(), String>(())
@@ -686,6 +769,17 @@ async fn handle_cache(
     let client_ip = extract_client_ip(&headers);
     let device_type = infer_device_type(&headers, &device_name);
     let device_id = get_or_create_device_id(&device_name, &device_type);
+
+    if !is_authorized_companion(client_token.as_deref(), Some(&device_id), &app_state) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "success": false,
+                "error": "Unauthorized: Missing or invalid companion pairing token"
+            })),
+        );
+    }
+
     let _ = app_state.with_db(|conn| {
         let _ = crate::storage::InventoryStore::update_paired_device_activity(conn, &device_id, Some(&client_ip));
         Ok::<(), String>(())
@@ -1308,6 +1402,20 @@ async fn handle_storage_locations(
 ) -> impl IntoResponse {
     let app_state = state.app_handle.state::<AppState>();
     let client_token = extract_token(&headers, &query, None);
+    let device_name = extract_device_name(&headers, &query, None);
+    let device_type = infer_device_type(&headers, &device_name);
+    let device_id = get_or_create_device_id(&device_name, &device_type);
+
+    if !is_authorized_companion(client_token.as_deref(), Some(&device_id), &app_state) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "success": false,
+                "error": "Unauthorized: Missing or invalid companion pairing token"
+            })),
+        );
+    }
+
     if app_state.is_locked() {
         let val = json!({ "success": false, "isLocked": true, "locations": [] });
         return (
