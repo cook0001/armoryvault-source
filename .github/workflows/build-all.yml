@@ -48,7 +48,7 @@ jobs:
           fi
           echo "Target tag is: $TAG_NAME"
           IS_BETA="false"
-          if echo "$TAG_NAME" | grep -q -- "-beta"; then
+          if [[ "$TAG_NAME" == *"-beta"* ]]; then
             IS_BETA="true"
           fi
           echo "Checking for existing release $TAG_NAME..."
@@ -58,7 +58,7 @@ jobs:
             echo "Creating draft release for $TAG_NAME (Prerelease: $IS_BETA)..."
             gh release create "$TAG_NAME" \
               --title "ArmoryVault Tauri $TAG_NAME" \
-              --body "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
+              --notes "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
               --draft \
               --prerelease="$IS_BETA"
           fi
@@ -214,7 +214,7 @@ jobs:
           fi
           echo "Promoting release $TAG_NAME to public production release..."
           IS_PRERELEASE="false"
-          if echo "$TAG_NAME" | grep -q -- "-beta"; then
+          if [[ "$TAG_NAME" == *"-beta"* ]]; then
             IS_PRERELEASE="true"
           fi
           gh release edit "$TAG_NAME" \
