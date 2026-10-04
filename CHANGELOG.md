@@ -20,6 +20,10 @@
   - Bumped dev dependencies: `typescript` to `~7.0.2`, `vite` to `^8.3.1`, `vitest` to `^5.0.2`, `jsdom` to `^30.1.1`, `@types/node` to `^26.6.2`, and `@types/react-window` to `^2.0.0` (PR #38).
 - **CI / GitHub Actions Workflows (`.github/workflows/build-all.yml`, `.github/workflows/qc.yml`)**:
   - Updated GitHub Actions runners: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, and `tauri-apps/tauri-action@v1` (PR #29).
+- **Backend Cargo Crates - Wave 1 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
+  - Bumped `dirs` to `6.0.0` (PR #31).
+  - Bumped `base64` to `0.23.1` (PR #33).
+  - Bumped `rfd` to `0.17.2` (PR #23).
 
 ### Fixed
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
