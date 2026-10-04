@@ -31,6 +31,9 @@
   - Bumped `rand` to `0.10.2` (PR #30).
   - Bumped `sha2` to `0.11.0` to harmonize with `digest 0.11` and `hybrid-array 0.4`.
   - Adapted cryptographic trait references (`&Nonce`, `Nonce::from`, `Nonce::try_from`) and RNG instantiation (`rand::rng()`).
+- **Backend Cargo Crates - Wave 3 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
+  - Bumped `btleplug` to `0.12.0` (PR #28).
+  - Verified BLE Central adapter, manager discovery, and PIN encryption/decryption roundtrips.
 
 ### Fixed
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
