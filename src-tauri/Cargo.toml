@@ -38,8 +38,8 @@ hex = "0.4"
 
 # LAN Sync Server (Async HTTP replacing Express)
 tokio = { version = "1", features = ["full"] }
-axum = "0.7"
-tower-http = { version = "0.5", features = ["cors"] }
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
 
 # Media, Thumbnails, & ZIP Backups
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

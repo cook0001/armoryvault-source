@@ -34,6 +34,10 @@
 - **Backend Cargo Crates - Wave 3 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
   - Bumped `btleplug` to `0.12.0` (PR #28).
   - Verified BLE Central adapter, manager discovery, and PIN encryption/decryption roundtrips.
+- **Backend Cargo Crates - Wave 4 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
+  - Bumped `axum` to `0.8.9` (PR #34).
+  - Bumped `tower-http` to `0.6.11` for compatibility with Axum 0.8.
+  - Verified companion HTTP sync endpoints and multi-listener bindings (ports 3456 and 5174).
 
 ### Fixed
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
