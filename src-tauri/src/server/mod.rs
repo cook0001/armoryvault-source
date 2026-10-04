@@ -225,7 +225,7 @@ fn is_authorized_companion(
     }
 
     // 3. Verify against paired_devices table in SQLite
-    let is_paired = app_state
+    app_state
         .with_db(|conn| {
             let matched = if let Some(did) = device_id {
                 conn.query_row(
@@ -244,9 +244,7 @@ fn is_authorized_companion(
             };
             Ok(matched)
         })
-        .unwrap_or(false);
-
-    is_paired
+        .unwrap_or(false)
 }
 
 fn maybe_encrypt_response(
@@ -464,7 +462,7 @@ async fn handle_pair(
         .or(payload.device_token_camel.as_deref())
         .or(payload.token.as_deref())
         .or(payload.passphrase.as_deref())
-        .or_else(|| client_token.as_deref());
+        .or(client_token.as_deref());
 
     // Check if device is already registered or provided valid token matching desktop
     let is_already_paired = app_state
