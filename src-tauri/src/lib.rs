@@ -9,6 +9,18 @@ use storage::AppPaths;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    {
+        // WebKitGTK 2.42+ on Linux can encounter heap corruption / DMA-BUF crashes with certain GPUs/drivers.
+        // Disabling the DMA-BUF renderer prevents WebKitWebProcess crashes ("free(): corrupted unsorted chunks").
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            // SAFETY: Called at process startup before any secondary threads are spawned.
+            unsafe {
+                std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            }
+        }
+    }
+
     // Prepare state with vault crypto and in-memory database store
     let enc_path = AppPaths::get_legacy_enc_path();
     let initial_state = AppState::new(enc_path);

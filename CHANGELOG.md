@@ -21,6 +21,11 @@
 - **CI / GitHub Actions Workflows (`.github/workflows/build-all.yml`, `.github/workflows/qc.yml`)**:
   - Updated GitHub Actions runners: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, and `tauri-apps/tauri-action@v1` (PR #29).
 
+### Fixed
+- **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
+  - Automatically set `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Linux at process startup and within `npm run tauri:dev`.
+  - Resolves WebKitWebProcess crashes (`free(): corrupted unsorted chunks` and `NeedDebuggerBreak trap`) encountered with WebKitGTK 2.42+ on Linux GPUs and display drivers.
+
 ### Refactored
 - **Modular CSV Import Architecture (`src/utils/csvImport.ts`, `src/utils/csvEntityTransformers.ts`)**:
   - Decomposed 998-line `csvImport.ts` by extracting entity transformers and duplicate resolvers into `csvEntityTransformers.ts` (dropping file length to 650 lines, compliant with Rule 9).
