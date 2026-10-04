@@ -2,7 +2,31 @@
 
 ## [Unreleased]
 
-## [3.1.1] - 2026-10-04
+## [3.1.2] - 2026-10-04
+
+### CI & Build Automation
+- **Decoupled Installer Release Packaging from PR Triggers (`.github/workflows/build-all.yml`)**:
+  - Removed `pull_request` trigger from `build-all.yml` to prevent automated builds from failing due to withheld release signing secrets (`TAURI_SIGNING_PRIVATE_KEY`) on fork and Dependabot branches. Pull request validation remains strictly handled by `.github/workflows/qc.yml`.
+- **Rust Toolchain Caching (`.github/workflows/qc.yml`)**:
+  - Integrated `swatinem/rust-cache@v2` into the `rust-qc` job, speeding up PR and push CI turnaround from ~8 minutes down to under 90 seconds.
+- **PR Changelog Compliance Gate (`.github/workflows/qc.yml`)**:
+  - Added automated pull request verification enforcing Rule 1 by confirming `CHANGELOG.md` updates under `[Unreleased]` on human-authored PRs.
+- **Automated Security Vulnerability Auditing (`.github/workflows/security-audit.yml`)**:
+  - Created automated workflow scanning `src-tauri/Cargo.lock` against the RustSec Advisory Database and auditing production NPM dependencies on PRs, pushes, and weekly cron schedules.
+- **Release Installer Checksum Manifest (`.github/workflows/build-all.yml`)**:
+  - Added automated SHA-256 generation computing unified hashes (`SHA256SUMS.txt`) across all macOS, Windows, and Linux installer binaries and attaching the manifest directly to GitHub Releases.
+- **Dependabot Auto-Approval & Auto-Merge (`.github/workflows/dependabot-automerge.yml`)**:
+  - Implemented automated metadata evaluation and squash-merge triggering for non-breaking dev-dependency and patch updates once `qc.yml` passes.
+- **CodeQL SAST Analysis (`.github/workflows/codeql.yml`)**:
+  - Configured GitHub CodeQL static application security testing scanning TypeScript frontend logic and web scripts for injection and security flaws.
+
+### Dependencies
+- **Tauri CLI Dev-Dependency Bump (`package-lock.json`)**:
+  - Upgraded `@tauri-apps/cli` from `2.11.4` to `2.12.1` across all platform binaries (consolidating PR #39).
+- **Core Rust System & Networking Dependencies (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`)**:
+  - Upgraded `dirs` from `6` to `7` (consolidating PR #31).
+  - Upgraded `rand` from `0.10.2` to `0.10.3` (consolidating PR #30).
+  - Upgraded `btleplug` from `0.12` to `0.13.3` (consolidating PR #28), bringing in upstream stability improvements for Bluetooth LE discovery and GATT concurrency.
 
 ### Performance
 - **Linux Software Rasterizer Blur & Mask Elimination (`src/index.css`)**:

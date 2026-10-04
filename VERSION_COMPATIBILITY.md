@@ -112,6 +112,6 @@ Android's system `PackageManager` strictly prohibits **in-place version downgrad
 
 ## Recommended Deployment Configuration
 
-- **Desktop**: `v3.1.1` (Unified Production Release)
+- **Desktop**: `v3.1.2` (Unified Production Release)
 - **Mobile**: `v2.7.10` (Unified Production Release, `versionCode 319`)
 - **Capabilities**: Full offline inventory sync, real-time ballistic profiles, chronograph velocity strings, shot grouping calculator, mobile firearm intake & photo uploads, secure LAN pairing token exchange, remote vault lock, automated Bill of Sale archival & sync, desktop-grade shotgun shell classification, specification badges, inspecting modal, and overpressure (+P / +P+) pressure rating sync.

@@ -50,6 +50,11 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -63,3 +68,27 @@ jobs:
 
       - name: Rust Unit Tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --verbose
+
+  changelog-qc:
+    name: PR Changelog Compliance Check
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify CHANGELOG.md updated under [Unreleased]
+        run: |
+          echo "Verifying CHANGELOG.md was updated in this pull request..."
+          BASE_REF="origin/${{ github.base_ref }}"
+          CHANGED_FILES=$(git diff --name-only "$BASE_REF"...HEAD)
+          echo "Files changed in PR:"
+          echo "$CHANGED_FILES"
+          if echo "$CHANGED_FILES" | grep -q "^CHANGELOG\.md$"; then
+            echo "CHANGELOG.md was updated."
+          else
+            echo "::error::CHANGELOG.md was not updated. Per ArmoryVault repository standards, all pull requests must document changes in CHANGELOG.md under [Unreleased]."
+            exit 1
+          fi

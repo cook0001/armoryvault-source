@@ -1,0 +1,56 @@
+name: Security Vulnerability Audit
+
+on:
+  schedule:
+    # Run every Monday at 08:00 UTC
+    - cron: '0 8 * * 1'
+  push:
+    branches:
+      - main
+    paths:
+      - 'package-lock.json'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/security-audit.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'package-lock.json'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/security-audit.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+  checks: write
+
+jobs:
+  cargo-audit:
+    name: Cargo Security Audit (RustSec)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run Cargo Audit Check
+        uses: rustsec/audit-check@v1.4.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          path: src-tauri/Cargo.lock
+
+  npm-audit:
+    name: NPM Production Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=high
