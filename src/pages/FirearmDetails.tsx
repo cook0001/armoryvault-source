@@ -1930,11 +1930,6 @@ export const FirearmDetails = () => {
                   daysSinceLast >= schedule.interval_days;
                 const isDue = isDueByRounds || isDueByDays;
 
-                const maxPct = Math.max(pctRounds, pctDays || 0);
-                let barColor = 'var(--accent)';
-                if (maxPct >= 100) barColor = '#ef4444';
-                else if (maxPct >= 80) barColor = '#f59e0b';
-
                 return (
                   <div
                     key={schedule.id}
@@ -2521,102 +2516,88 @@ export const FirearmDetails = () => {
         onConfirmSale={handleSell}
         initialData={sellForm}
       />
-      {firearm && (
-        <FirearmLogModal
-          isOpen={isLogging}
-          onClose={() => {
-            setIsLogging(false);
-            setEditingLogId(null);
-          }}
-          firearm={firearm}
-          inventoryAmmo={inventoryAmmo}
-          editingLogId={editingLogId}
-          initialLogForm={logForm}
-          onLogSaved={(updated) => {
-            setFirearm(updated);
-            setIsLogging(false);
-            setEditingLogId(null);
-          }}
-        />
-      )}
-      {firearm && (
-        <MaintenanceScheduleModal
-          isOpen={isScheduleModalOpen}
-          onClose={() => {
-            setIsScheduleModalOpen(false);
-            setEditingScheduleId(null);
-          }}
-          firearm={firearm}
-          editingScheduleId={editingScheduleId}
-          initialForm={scheduleForm}
-          onScheduleSaved={(updated) => {
-            setFirearm(updated);
-            setIsScheduleModalOpen(false);
-            setEditingScheduleId(null);
-          }}
-        />
-      )}
-      {firearm && (
-        <TaskCompletionModal
-          isOpen={isTaskCompletionModalOpen}
-          onClose={() => {
-            setIsTaskCompletionModalOpen(false);
-            setCompletingTask(null);
-          }}
-          firearm={firearm}
-          task={completingTask}
-          onCompleted={async () => {
-            await loadFirearm();
-            setIsTaskCompletionModalOpen(false);
-            setCompletingTask(null);
-          }}
-        />
-      )}
-      {firearm && (
-        <MaintenancePresetPickerModal
-          isOpen={isPresetModalOpen}
-          onClose={() => setIsPresetModalOpen(false)}
-          firearm={firearm}
-          customPresets={customPresets}
-          onLoadPreset={handleLoadPreset}
-          onDeleteCustomPreset={handleDeleteCustomPreset}
-        />
-      )}
-      {firearm && (
-        <SaveScheduleTemplateModal
-          isOpen={isSavePresetModalOpen}
-          onClose={() => setIsSavePresetModalOpen(false)}
-          firearm={firearm}
-          onSave={handleSaveAsTemplate}
-        />
-      )}
-      {firearm && (
-        <GunsmithDossierModal
-          isOpen={isDossierOpen}
-          onClose={() => setIsDossierOpen(false)}
-          firearm={firearm}
-          attachedAccessories={attachedAccessories}
-        />
-      )}
-      {firearm && (
-        <AccessoryModal
-          isOpen={isAccessoryModalOpen}
-          onClose={() => {
-            setIsAccessoryModalOpen(false);
-            setEditingAccessoryId(null);
-            setAccessoryFormData({});
-          }}
-          onSave={() => loadFirearm()}
-          editingId={editingAccessoryId}
-          initialData={accessoryFormData}
-          firearms={allFirearms.length > 0 ? allFirearms : [firearm]}
-        />
-      )}
+      <FirearmLogModal
+        isOpen={isLogging}
+        onClose={() => {
+          setIsLogging(false);
+          setEditingLogId(null);
+        }}
+        firearm={firearm}
+        inventoryAmmo={inventoryAmmo}
+        editingLogId={editingLogId}
+        initialLogForm={logForm}
+        onLogSaved={(updated) => {
+          setFirearm(updated);
+          setIsLogging(false);
+          setEditingLogId(null);
+        }}
+      />
+      <MaintenanceScheduleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => {
+          setIsScheduleModalOpen(false);
+          setEditingScheduleId(null);
+        }}
+        firearm={firearm}
+        editingScheduleId={editingScheduleId}
+        initialForm={scheduleForm}
+        onScheduleSaved={(updated) => {
+          setFirearm(updated);
+          setIsScheduleModalOpen(false);
+          setEditingScheduleId(null);
+        }}
+      />
+      <TaskCompletionModal
+        isOpen={isTaskCompletionModalOpen}
+        onClose={() => {
+          setIsTaskCompletionModalOpen(false);
+          setCompletingTask(null);
+        }}
+        firearm={firearm}
+        task={completingTask}
+        onCompleted={async () => {
+          await loadFirearm();
+          setIsTaskCompletionModalOpen(false);
+          setCompletingTask(null);
+        }}
+      />
+      <MaintenancePresetPickerModal
+        isOpen={isPresetModalOpen}
+        onClose={() => setIsPresetModalOpen(false)}
+        firearm={firearm}
+        customPresets={customPresets}
+        onLoadPreset={handleLoadPreset}
+        onDeleteCustomPreset={handleDeleteCustomPreset}
+      />
+      <SaveScheduleTemplateModal
+        isOpen={isSavePresetModalOpen}
+        onClose={() => setIsSavePresetModalOpen(false)}
+        firearm={firearm}
+        onSave={handleSaveAsTemplate}
+      />
+      <GunsmithDossierModal
+        isOpen={isDossierOpen}
+        onClose={() => setIsDossierOpen(false)}
+        firearm={firearm}
+        attachedAccessories={attachedAccessories}
+      />
+      <AccessoryModal
+        isOpen={isAccessoryModalOpen}
+        onClose={() => {
+          setIsAccessoryModalOpen(false);
+          setEditingAccessoryId(null);
+          setAccessoryFormData({});
+        }}
+        onSave={() => loadFirearm()}
+        editingId={editingAccessoryId}
+        initialData={accessoryFormData}
+        firearms={allFirearms.length > 0 ? allFirearms : [firearm]}
+      />
       {/* Interactive Tactical Detail Card / Modal */}
       <AccessoryDetailModal
         isOpen={!!selectedAccessoryForDetail}
         accessory={selectedAccessoryForDetail}
-        firearms={allFirearms.length > 0 ? allFirearms : firearm ? [firearm] : []}
+        firearms={allFirearms.length > 0 ? allFirearms : [firearm]}
         onClose={() => setSelectedAccessoryForDetail(null)}
         onEdit={(acc) => {
           setAccessoryFormData(acc);
@@ -2638,21 +2619,19 @@ export const FirearmDetails = () => {
         />
       )}
       {/* Mount Existing Accessory Modal */}
-      {firearm && (
-        <MountAccessoryModal
-          isOpen={isMountAccessoryModalOpen}
-          onClose={() => setIsMountAccessoryModalOpen(false)}
-          targetFirearm={firearm}
-          allAccessories={allAccessories}
-          allFirearms={allFirearms.length > 0 ? allFirearms : [firearm]}
-          onMountChanged={() => loadFirearm()}
-          onOpenCreateNew={() => {
-            setEditingAccessoryId(null);
-            setAccessoryFormData({ mounts: [{ firearmId: Number(id), quantity: 1 }] });
-            setIsAccessoryModalOpen(true);
-          }}
-        />
-      )}
+      <MountAccessoryModal
+        isOpen={isMountAccessoryModalOpen}
+        onClose={() => setIsMountAccessoryModalOpen(false)}
+        targetFirearm={firearm}
+        allAccessories={allAccessories}
+        allFirearms={allFirearms.length > 0 ? allFirearms : [firearm]}
+        onMountChanged={() => loadFirearm()}
+        onOpenCreateNew={() => {
+          setEditingAccessoryId(null);
+          setAccessoryFormData({ mounts: [{ firearmId: Number(id), quantity: 1 }] });
+          setIsAccessoryModalOpen(true);
+        }}
+      />
     </>
   );
 };

@@ -1,0 +1,21 @@
+# Maintainer: cook0001 <danielcook2016@outlook.com>
+pkgname=armoryvault-bin
+pkgver=3.1.4
+pkgrel=1
+pkgdesc="Local-first firearm inventory, reloading ledger, and offline ballistics suite"
+arch=('x86_64')
+url="https://armstrader.store"
+license=('Proprietary')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'openssl')
+provides=('armoryvault')
+conflicts=('armoryvault')
+source=("armoryvault"
+        "com.armoryvault.desktop.desktop"
+        "com.armoryvault.desktop.png")
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+package() {
+    install -D -m755 "${srcdir}/armoryvault" "${pkgdir}/usr/bin/armoryvault"
+    install -D -m644 "${srcdir}/com.armoryvault.desktop.desktop" "${pkgdir}/usr/share/applications/com.armoryvault.desktop.desktop"
+    install -D -m644 "${srcdir}/com.armoryvault.desktop.png" "${pkgdir}/usr/share/icons/hicolor/128x128/apps/com.armoryvault.desktop.png"
+}

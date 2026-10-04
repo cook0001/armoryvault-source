@@ -1,0 +1,34 @@
+name: armoryvault
+base: core22
+version: '3.1.4'
+summary: Local-first firearm inventory, reloading ledger, and offline ballistics suite
+description: |
+  ArmoryVault is a privacy-first desktop application designed for secure firearm inventory
+  management, reloading batch computation, and precision exterior ballistics.
+
+grade: stable
+confinement: strict
+
+apps:
+  armoryvault:
+    command: usr/bin/armoryvault
+    extensions: [gnome]
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - network
+      - network-bind
+      - home
+      - removable-media
+      - audio-playback
+
+parts:
+  armoryvault:
+    plugin: dump
+    source: packaging/snap/build-source
+    organize:
+      armoryvault: usr/bin/armoryvault
+      com.armoryvault.desktop.desktop: usr/share/applications/com.armoryvault.desktop.desktop
+      com.armoryvault.desktop.png: usr/share/icons/hicolor/128x128/apps/com.armoryvault.desktop.png

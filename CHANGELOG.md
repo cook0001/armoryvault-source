@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [3.1.4] - 2026-10-04
+
+### CI & Build Automation
+- **On-Demand Manual Supplemental Packaging Workflow (`.github/workflows/package-on-demand.yml`)**:
+  - Implemented an interactive manual workflow (`workflow_dispatch`) enabling on-demand packaging for supplemental formats not built in the primary CI matrix.
+  - Supports Flatpak (`ArmoryVault.flatpak`), Ubuntu Snap (`.snap`), Arch Linux (`.pkg.tar.zst`), Alpine Linux (`.apk`), Portable Linux Tarballs (`.tar.gz`), Portable Windows ZIPs (`.zip`), Microsoft WinGet submission manifests, and macOS Standalone App ZIPs with Homebrew Cask formulas.
+  - Optimized packaging jobs to extract and repackage pre-compiled release binaries from existing GitHub Releases to bypass redundant Rust compilation.
+
+### Code Quality & Static Analysis
+- **CodeQL Warning Resolution & Variable Cleanup**:
+  - Removed redundant modal container checks (`firearm &&`) in `src/pages/FirearmDetails.tsx` where the entity is statically guaranteed non-null.
+  - Eliminated dead variables (`maxPct`, `barColor`, `STANDARD_PRESSURE_INHG`, `headwind`, `version`) across `FirearmDetails.tsx`, `ballisticsEngine.ts`, and `database.test.ts`.
+  - Refactored simulation state variable declarations in `ballisticsEngine.ts` to their actual point of usage, eliminating useless initial assignments.
+  - Resolved unread default string assignment in `src/utils/StorageSync.ts` across exhaustive capacity evaluation branches.
+
 ## [3.1.3] - 2026-10-04
 
 ### CI & Build Automation

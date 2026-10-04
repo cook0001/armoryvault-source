@@ -190,7 +190,7 @@ export const getStorageCapacityUtilization = (
 
   const totalItems = firearmsCount + accessoriesCount + ammoCount + componentsCount;
   let used = 0;
-  let unitLabel = 'Guns';
+  let unitLabel: string;
 
   if (mode === 'firearms') {
     used = firearmsCount;

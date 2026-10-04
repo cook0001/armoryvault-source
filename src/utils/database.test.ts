@@ -39,7 +39,6 @@ describe('Schema Migration Logic', () => {
         data.activity_log = [];
       }
       data.schemaVersion = 2;
-      version = 2;
     }
 
     return data;

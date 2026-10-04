@@ -16,7 +16,6 @@ import type { BallisticProfile, BallisticSolution } from '@/types';
 
 // Standard atmospheric constants
 const STANDARD_TEMP_F = 59;
-const STANDARD_PRESSURE_INHG = 29.92;
 const SPEED_OF_SOUND_FPS = 1116.45; // ft/s at standard temp
 
 /**
@@ -101,19 +100,10 @@ export function solveTrajectory(
   // Wind decomposition (crosswind component)
   const windAngleRad = (windAngle * Math.PI) / 180;
   const crosswind = windSpeed * Math.sin(windAngleRad) * 1.46667; // mph to ft/s
-  const headwind = windSpeed * Math.cos(windAngleRad) * 1.46667;
 
   // Simulation step (time-step integration)
   const dt = 0.0005; // seconds per step (0.5ms — fine granularity)
   const GRAVITY = 32.174; // ft/s²
-
-  // State variables
-  let x = 0; // horizontal distance (ft)
-  let y = -sightHeight / 12; // vertical position (ft), sight is above bore
-  let vx = muzzleVelocity; // horizontal velocity (ft/s)
-  let vy = 0; // vertical velocity (ft/s)
-  let windDriftFt = 0;
-  let t = 0; // time of flight (s)
 
   // First, determine the launch angle needed to zero at zeroRange
   // We'll iterate to find the right angle
@@ -156,13 +146,13 @@ export function solveTrajectory(
     launchAngle = midAngle;
   }
 
-  // Now simulate with the correct launch angle
-  vx = muzzleVelocity * Math.cos(launchAngle);
-  vy = muzzleVelocity * Math.sin(launchAngle);
-  x = 0;
-  y = -sightHeight / 12;
-  windDriftFt = 0;
-  t = 0;
+  // State variables - simulate with the correct launch angle
+  let vx = muzzleVelocity * Math.cos(launchAngle);
+  let vy = muzzleVelocity * Math.sin(launchAngle);
+  let x = 0;
+  let y = -sightHeight / 12;
+  let windDriftFt = 0;
+  let t = 0;
 
   const solutions: BallisticSolution[] = [];
   let nextRangeYards = 0;

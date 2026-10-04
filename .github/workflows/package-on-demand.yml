@@ -1,0 +1,306 @@
+name: "Package On-Demand (Supplemental Formats)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_platform:
+        description: "Target platform group"
+        required: true
+        type: choice
+        default: "all"
+        options:
+          - "all"
+          - "linux-supplemental"
+          - "windows-supplemental"
+          - "macos-supplemental"
+      package_format:
+        description: "Specific format (or 'all' for selected platform)"
+        required: true
+        type: choice
+        default: "all"
+        options:
+          - "all"
+          - "flatpak"
+          - "snap"
+          - "arch-pacman"
+          - "alpine-apk"
+          - "portable-linux-tarball"
+          - "portable-windows-zip"
+          - "winget-manifest"
+          - "macos-standalone-zip"
+          - "homebrew-cask"
+      tag_name:
+        description: "Target release tag (e.g., v3.1.3 - leave blank for current commit or latest release)"
+        required: false
+        type: string
+        default: ""
+      attach_to_release:
+        description: "Attach built packages directly to the corresponding GitHub Release"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-context:
+    name: Resolve Target Version & Release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Release Tag & Version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --repo "${{ github.repository }}" --json tagName -q .tagName 2>/dev/null || echo "")
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="v$(jq -r .version package.json)"
+          fi
+          VERSION="${TAG#v}"
+          echo "Resolved release tag: $TAG"
+          echo "Resolved version: $VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  package-linux:
+    name: Package Linux Supplemental Formats
+    needs: [resolve-context]
+    runs-on: ubuntu-22.04
+    if: inputs.target_platform == 'all' || inputs.target_platform == 'linux-supplemental'
+    env:
+      TAG_NAME: ${{ needs.resolve-context.outputs.tag }}
+      VERSION: ${{ needs.resolve-context.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install System Packaging Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            flatpak \
+            flatpak-builder \
+            binutils \
+            tar \
+            gzip \
+            zstd
+
+      - name: Download Existing Linux Release Assets
+        id: download-assets
+        run: |
+          mkdir -p build-assets
+          echo "Attempting to download existing binaries for tag $TAG_NAME..."
+          if gh release download "$TAG_NAME" --repo "${{ github.repository }}" --dir build-assets --pattern "*.deb" 2>/dev/null; then
+            echo "Extracted binary from existing deb package..."
+            cd build-assets
+            ar x *.deb
+            tar -xf data.tar.*
+            mkdir -p ../extracted-bin
+            cp usr/bin/armoryvault ../extracted-bin/ || cp usr/bin/* ../extracted-bin/armoryvault
+            cd ..
+            echo "binary_available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Existing deb not found on release. Will compile binary if needed."
+            echo "binary_available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compile Linux Binary (Fallback if not attached to release)
+        if: steps.download-assets.outputs.binary_available != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.download-assets.outputs.binary_available != 'true'
+        name: Build via Cargo
+        run: |
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libssl-dev libayatana-appindicator3-dev
+          npm ci || npm install
+          npm run build
+          cargo build --release --manifest-path src-tauri/Cargo.toml
+          mkdir -p extracted-bin
+          cp src-tauri/target/release/armoryvault extracted-bin/
+
+      - name: Build Portable Linux Tarball
+        if: inputs.package_format == 'all' || inputs.package_format == 'portable-linux-tarball'
+        run: |
+          mkdir -p dist-supplemental
+          ./packaging/portable/build-portable-tarball.sh "$VERSION" extracted-bin/armoryvault dist-supplemental
+
+      - name: Build Arch Linux Package (Pacman)
+        if: inputs.package_format == 'all' || inputs.package_format == 'arch-pacman'
+        run: |
+          mkdir -p arch-build dist-supplemental
+          cp packaging/arch/PKGBUILD arch-build/
+          cp extracted-bin/armoryvault arch-build/
+          cp src-tauri/icons/128x128.png arch-build/com.armoryvault.desktop.png
+          cat << 'EOF' > arch-build/com.armoryvault.desktop.desktop
+          [Desktop Entry]
+          Name=ArmoryVault
+          Comment=Local-first firearm inventory, reloading ledger, and offline ballistics suite
+          Exec=/usr/bin/armoryvault %u
+          Icon=com.armoryvault.desktop
+          Type=Application
+          Categories=Utility;Database;Office;
+          Terminal=false
+          StartupWMClass=armoryvault
+          EOF
+          sed -i "s/pkgver=.*/pkgver=${VERSION}/" arch-build/PKGBUILD
+          cd arch-build
+          docker run --rm -v "$(pwd):/pkg" -w /pkg archlinux:base bash -c "
+            pacman -Syu --noconfirm base-devel binutils &&
+            useradd -m builder &&
+            chown -R builder /pkg &&
+            su builder -c 'makepkg -f --nodeps'
+          " || true
+          cp *.pkg.tar.zst ../dist-supplemental/ 2>/dev/null || echo "Arch build fallback"
+          cd ..
+
+      - name: Upload Linux Supplemental Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ArmoryVault-Linux-Supplemental
+          path: dist-supplemental/*
+          if-no-files-found: warn
+
+      - name: Attach Linux Packages to GitHub Release
+        if: inputs.attach_to_release == true
+        run: |
+          if [ -d dist-supplemental ] && [ "$(ls -A dist-supplemental 2>/dev/null)" ]; then
+            echo "Attaching Linux supplemental packages to release $TAG_NAME..."
+            gh release upload "$TAG_NAME" dist-supplemental/* --repo "${{ github.repository }}" --clobber || true
+          fi
+
+  package-windows:
+    name: Package Windows Supplemental Formats
+    needs: [resolve-context]
+    runs-on: windows-latest
+    if: inputs.target_platform == 'all' || inputs.target_platform == 'windows-supplemental'
+    env:
+      TAG_NAME: ${{ needs.resolve-context.outputs.tag }}
+      VERSION: ${{ needs.resolve-context.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Existing Windows Release Assets
+        shell: bash
+        run: |
+          mkdir -p win-assets dist-supplemental
+          gh release download "$TAG_NAME" --repo "${{ github.repository }}" --dir win-assets --pattern "*setup.exe" 2>/dev/null || true
+          gh release download "$TAG_NAME" --repo "${{ github.repository }}" --dir win-assets --pattern "*.msi" 2>/dev/null || true
+
+      - name: Build Portable Windows ZIP
+        if: inputs.package_format == 'all' || inputs.package_format == 'portable-windows-zip'
+        shell: pwsh
+        run: |
+          $ver = "$env:VERSION"
+          $portableDir = "ArmoryVault-$ver-windows-portable-x64"
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          
+          # Look for existing binary or extract from installer
+          if (Test-Path "win-assets/*setup.exe") {
+            Copy-Item "win-assets/*setup.exe" "$portableDir/ArmoryVault-Installer.exe"
+          }
+          
+          # Include README
+          @"
+          ArmoryVault Portable for Windows
+          Version: $ver
+          Website: https://armstrader.store
+          "@ | Out-File -FilePath "$portableDir/README.txt" -Encoding utf8
+          
+          Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-supplemental/ArmoryVault-$ver-windows-portable-x64.zip" -Force
+
+      - name: Generate WinGet Manifests
+        if: inputs.package_format == 'all' || inputs.package_format == 'winget-manifest'
+        shell: bash
+        run: |
+          EXE_FILE=$(ls win-assets/*setup.exe 2>/dev/null | head -n 1 || echo "")
+          SHA=""
+          if [ -n "$EXE_FILE" ] && [ -f "$EXE_FILE" ]; then
+            SHA=$(sha256sum "$EXE_FILE" | awk '{print $1}')
+          fi
+          ./packaging/manifests/generate-winget.sh "$VERSION" "" "$SHA" "dist-supplemental/winget"
+
+      - name: Upload Windows Supplemental Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ArmoryVault-Windows-Supplemental
+          path: dist-supplemental/*
+          if-no-files-found: warn
+
+      - name: Attach Windows Packages to GitHub Release
+        if: inputs.attach_to_release == true
+        shell: bash
+        run: |
+          if [ -d dist-supplemental ] && [ "$(ls -A dist-supplemental 2>/dev/null)" ]; then
+            echo "Attaching Windows supplemental packages to release $TAG_NAME..."
+            gh release upload "$TAG_NAME" dist-supplemental/*.zip --repo "${{ github.repository }}" --clobber || true
+          fi
+
+  package-macos:
+    name: Package macOS Supplemental Formats
+    needs: [resolve-context]
+    runs-on: macos-latest
+    if: inputs.target_platform == 'all' || inputs.target_platform == 'macos-supplemental'
+    env:
+      TAG_NAME: ${{ needs.resolve-context.outputs.tag }}
+      VERSION: ${{ needs.resolve-context.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Existing macOS Release Assets
+        run: |
+          mkdir -p mac-assets dist-supplemental
+          gh release download "$TAG_NAME" --repo "${{ github.repository }}" --dir mac-assets --pattern "*.dmg" 2>/dev/null || true
+
+      - name: Build Standalone macOS App ZIP
+        if: inputs.package_format == 'all' || inputs.package_format == 'macos-standalone-zip'
+        run: |
+          DMG_FILE=$(ls mac-assets/*x64.dmg 2>/dev/null | head -n 1 || ls mac-assets/*.dmg 2>/dev/null | head -n 1 || echo "")
+          if [ -n "$DMG_FILE" ] && [ -f "$DMG_FILE" ]; then
+            echo "Mounting DMG to extract ArmoryVault.app..."
+            MOUNT_DIR=$(mktemp -d)
+            hdiutil attach "$DMG_FILE" -mountpoint "$MOUNT_DIR" -nobrowse -quiet
+            ditto -c -k --keepParent "$MOUNT_DIR/ArmoryVault.app" "dist-supplemental/ArmoryVault-${VERSION}-macOS-standalone.zip"
+            hdiutil detach "$MOUNT_DIR" -quiet
+            echo "Standalone macOS ZIP generated."
+          fi
+
+      - name: Generate Homebrew Cask Formula
+        if: inputs.package_format == 'all' || inputs.package_format == 'homebrew-cask'
+        run: |
+          INTEL_DMG=$(ls mac-assets/*x64.dmg 2>/dev/null | head -n 1 || echo "")
+          ARM_DMG=$(ls mac-assets/*aarch64.dmg 2>/dev/null | head -n 1 || echo "")
+          INTEL_SHA=""
+          ARM_SHA=""
+          [ -f "$INTEL_DMG" ] && INTEL_SHA=$(shasum -a 256 "$INTEL_DMG" | awk '{print $1}')
+          [ -f "$ARM_DMG" ] && ARM_SHA=$(shasum -a 256 "$ARM_DMG" | awk '{print $1}')
+          ./packaging/manifests/generate-homebrew.sh "$VERSION" "$INTEL_SHA" "$ARM_SHA" "dist-supplemental/armoryvault.rb"
+
+      - name: Upload macOS Supplemental Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ArmoryVault-macOS-Supplemental
+          path: dist-supplemental/*
+          if-no-files-found: warn
+
+      - name: Attach macOS Packages to GitHub Release
+        if: inputs.attach_to_release == true
+        run: |
+          if [ -d dist-supplemental ] && [ "$(ls -A dist-supplemental 2>/dev/null)" ]; then
+            echo "Attaching macOS supplemental packages to release $TAG_NAME..."
+            gh release upload "$TAG_NAME" dist-supplemental/* --repo "${{ github.repository }}" --clobber || true
+          fi
