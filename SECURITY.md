@@ -6,8 +6,8 @@ ArmoryVault Desktop (Tauri v2 Native) is actively maintained. Security updates, 
 
 | Version Track | Supported | Notes |
 | :--- | :--- | :--- |
-| **v2.x (Beta / Main)** | :white_check_mark: Yes | Active Tauri v2 desktop development |
-| **< v2.0.0** | :x: No | Deprecated legacy releases |
+| **v3.x (Main / Production)** | :white_check_mark: Yes | Active Tauri v2 desktop production |
+| **< v3.0.0** | :x: No | Deprecated legacy releases |
 
 ---
 

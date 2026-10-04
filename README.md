@@ -112,7 +112,7 @@ Tauri leverages native WebKit (`WKWebView`) on macOS. You can run automated DOM,
 
 ## Native Installers & CI Workflow
 
-All installers are built automatically on every push to `beta` via [GitHub Actions](.github/workflows/build-all.yml):
+All installers are built automatically on every push to `main` via [GitHub Actions](.github/workflows/build-all.yml):
 
 - **macOS**: Universal Apple Silicon (`aarch64`) and Intel (`x86_64`) `.dmg` and `.app` bundles
 - **Windows**: 64-bit NSIS `.exe` installer and `.msi` package
@@ -140,10 +140,10 @@ Download the latest automated builds directly from the **Actions** tab or **Rele
 
 ### Getting Started
  
-1. **Clone the repository and switch to the beta branch:**
+1. **Clone the repository:**
  
     ```bash
-    git clone -b beta https://github.com/cook0001/armoryvault-source.git
+    git clone https://github.com/cook0001/armoryvault-source.git
     cd armoryvault-source
     ```
  
