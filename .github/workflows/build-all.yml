@@ -40,18 +40,28 @@ jobs:
       - name: Initialize Draft Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
+          TAG_NAME="$INPUT_TAG"
+          if [ -z "$TAG_NAME" ]; then
+            TAG_NAME="$GITHUB_REF_NAME"
+          fi
+          echo "Target tag is: $TAG_NAME"
           IS_BETA="false"
           if echo "$TAG_NAME" | grep -q -- "-beta"; then
             IS_BETA="true"
           fi
-          echo "Initializing draft release for $TAG_NAME (Prerelease: $IS_BETA)..."
-          gh release view "$TAG_NAME" || gh release create "$TAG_NAME" \
-            --title "ArmoryVault Tauri $TAG_NAME" \
-            --body "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
-            --draft \
-            --prerelease="$IS_BETA"
+          echo "Checking for existing release $TAG_NAME..."
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists."
+          else
+            echo "Creating draft release for $TAG_NAME (Prerelease: $IS_BETA)..."
+            gh release create "$TAG_NAME" \
+              --title "ArmoryVault Tauri $TAG_NAME" \
+              --body "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
+              --draft \
+              --prerelease="$IS_BETA"
+          fi
 
   build-tauri:
     name: Build (${{ matrix.platform }})
@@ -114,6 +124,18 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci || npm install
 
+      - name: Resolve Release Tag Name
+        id: resolve-tag
+        run: |
+          TAG=""
+          if [ -n "${{ inputs.tag_name }}" ]; then
+            TAG="${{ inputs.tag_name }}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          fi
+          echo "Resolved release tag: '$TAG'"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Build Native Installers via Tauri Action
         id: tauri-build
         uses: tauri-apps/tauri-action@v1
@@ -122,7 +144,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           args: ${{ matrix.args }}
-          tagName: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+          tagName: ${{ steps.resolve-tag.outputs.tag }}
           releaseName: 'ArmoryVault Tauri __VERSION__'
           releaseBody: 'Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes.'
           releaseDraft: true
@@ -160,9 +182,13 @@ jobs:
       - name: Generate and Upload SHA-256 Checksums
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
-          echo "Generating SHA-256 checksums for release installers..."
+          TAG_NAME="$INPUT_TAG"
+          if [ -z "$TAG_NAME" ]; then
+            TAG_NAME="$GITHUB_REF_NAME"
+          fi
+          echo "Generating SHA-256 checksums for release installers ($TAG_NAME)..."
           cd release-artifacts
           find . -type f \( -name "*.dmg" -o -name "*.exe" -o -name "*.msi" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.tar.gz" -o -name "*.zip" \) -exec sha256sum {} + | sed 's| \./[^/]*/|  |' | sort -k2 > ../SHA256SUMS.txt
           cd ..
@@ -180,8 +206,12 @@ jobs:
       - name: Undraft & Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
+          TAG_NAME="$INPUT_TAG"
+          if [ -z "$TAG_NAME" ]; then
+            TAG_NAME="$GITHUB_REF_NAME"
+          fi
           echo "Promoting release $TAG_NAME to public production release..."
           IS_PRERELEASE="false"
           if echo "$TAG_NAME" | grep -q -- "-beta"; then
@@ -198,9 +228,13 @@ jobs:
           ARMSTRADER_WEBHOOK_KEY: ${{ secrets[format('{0}', 'ARMSTRADER_WEBHOOK_KEY')] }}
           ADMIN_API_KEY: ${{ secrets[format('{0}', 'ADMIN_API_KEY')] }}
           ARMSTRADER_DISPATCH_TOKEN: ${{ secrets[format('{0}', 'ARMSTRADER_DISPATCH_TOKEN')] }}
-          TAG_NAME: ${{ inputs.tag_name || (startsWith(github.ref, 'refs/tags/') && github.ref_name) }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
-          echo "ArmoryVault build completed. Attempting to trigger ArmsTrader Store release sync..."
+          TAG_NAME="$INPUT_TAG"
+          if [ -z "$TAG_NAME" ]; then
+            TAG_NAME="$GITHUB_REF_NAME"
+          fi
+          echo "ArmoryVault build completed for $TAG_NAME. Attempting to trigger ArmsTrader Store release sync..."
           KEY="${ARMSTRADER_WEBHOOK_KEY:-$ADMIN_API_KEY}"
           if [ -n "$KEY" ]; then
             echo "Notifying ArmsTrader Store direct VPS webhook endpoint..."
