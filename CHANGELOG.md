@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Performance
+- **Linux Software Rasterizer Blur & Mask Elimination (`src/index.css`)**:
+  - Eliminated CPU-bound 2D Gaussian blur calculations (`backdrop-filter: blur(...)`) across 14 persistent desktop chrome components (sidebar, topbar, control decks, search bars, firearm forms, data tables, and telemetry cards).
+  - Migrated persistent semi-transparent blurred surfaces to solid, high-contrast tactical dark backgrounds (`#0b0f19`, `#0d121f`, `#111827`, `#0f172a`), preventing continuous Cairo/Pixman rasterizer CPU spikes on Linux (`WEBKIT_DISABLE_DMABUF_RENDERER=1`).
+  - Removed full-screen dynamic alpha masking (`mask-image: radial-gradient(...)`) on `.bg-grid`, eliminating auxiliary alpha channel composition passes on every repaint.
+- **Compositor Activity Listener Decoupling (`src/App.tsx`)**:
+  - Added `{ passive: true }` to `mousemove`, `touchstart`, and `scroll` activity listeners, preventing mouse motion and scrolling from blocking the WebKitGTK compositor pipeline.
 - **CSS GPU Compositor & Idle Animation Optimization (`src/index.css`)**:
   - Eliminated continuous 60 FPS `box-shadow` repaints in `pulse-emerald` and `server-pulse` by migrating pulse effects to hardware-composited `transform` and `opacity` rings.
   - Removed expensive real-time `backdrop-filter: blur(12px)` passes from secondary buttons (`.btn-secondary`), replacing them with lightweight high-contrast alpha fills.

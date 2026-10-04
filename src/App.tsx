@@ -263,13 +263,16 @@ function App() {
   useEffect(() => {
     if (isLocked) return;
 
-    // Start the timer and listen for user activity
+    // Start the timer and listen for user activity with passive listeners to avoid compositor stalls
     resetAutoLock();
-    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
-    events.forEach((e) => window.addEventListener(e, resetAutoLock));
+    const passiveEvents = ['mousemove', 'touchstart', 'scroll'];
+    const nonPassiveEvents = ['mousedown', 'keydown'];
+    passiveEvents.forEach((e) => window.addEventListener(e, resetAutoLock, { passive: true }));
+    nonPassiveEvents.forEach((e) => window.addEventListener(e, resetAutoLock));
 
     return () => {
-      events.forEach((e) => window.removeEventListener(e, resetAutoLock));
+      passiveEvents.forEach((e) => window.removeEventListener(e, resetAutoLock));
+      nonPassiveEvents.forEach((e) => window.removeEventListener(e, resetAutoLock));
       if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
     };
   }, [isLocked, resetAutoLock]);
