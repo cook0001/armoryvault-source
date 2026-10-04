@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-10-04
+
 ### Performance
 - **Linux Software Rasterizer Blur & Mask Elimination (`src/index.css`)**:
   - Eliminated CPU-bound 2D Gaussian blur calculations (`backdrop-filter: blur(...)`) across 14 persistent desktop chrome components (sidebar, topbar, control decks, search bars, firearm forms, data tables, and telemetry cards).
