@@ -41,7 +41,7 @@ impl CompanionServer {
             .route("/api/ping", get(handle_ping))
             .route("/api/pair", post(handle_pair).get(handle_pair_get))
             .route("/api/devices", get(handle_get_devices).delete(handle_unpair_all_devices))
-            .route("/api/devices/:id", delete(handle_delete_device))
+            .route("/api/devices/{id}", delete(handle_delete_device))
             .route("/api/vault/lock", post(handle_vault_lock))
             .route("/api/lock", post(handle_vault_lock))
             .route("/api/inventory/summary", get(handle_summary))
