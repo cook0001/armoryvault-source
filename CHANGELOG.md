@@ -70,6 +70,8 @@
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
   - Automatically set `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Linux at process startup and within `npm run tauri:dev`.
   - Resolves WebKitWebProcess crashes (`free(): corrupted unsorted chunks` and `NeedDebuggerBreak trap`) encountered with WebKitGTK 2.42+ on Linux GPUs and display drivers.
+- **Rust Server Clippy Cleanliness (`src-tauri/src/server/mod.rs`)**:
+  - Resolved `-D warnings` linter diagnostics for redundant let bindings and lazy evaluation closures.
 
 ### Refactored
 - **Modular CSV Import Architecture (`src/utils/csvImport.ts`, `src/utils/csvEntityTransformers.ts`)**:
