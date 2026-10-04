@@ -722,8 +722,8 @@ pub fn import_csv_content(dest_conn: &mut Connection, content: &str) -> Result<u
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
         if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
             import_json(dest_conn, &val)?;
-            let count: usize = dest_conn.query_row("SELECT COUNT(*) FROM firearms", [], |r| r.get(0)).unwrap_or(0);
-            return Ok(count);
+            let count: i64 = dest_conn.query_row("SELECT COUNT(*) FROM firearms", [], |r| r.get(0)).unwrap_or(0);
+            return Ok(count as usize);
         }
     }
 

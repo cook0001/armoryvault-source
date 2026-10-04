@@ -38,6 +38,9 @@
   - Bumped `axum` to `0.8.9` (PR #34).
   - Bumped `tower-http` to `0.6.11` for compatibility with Axum 0.8.
   - Verified companion HTTP sync endpoints and multi-listener bindings (ports 3456 and 5174).
+- **Backend Cargo Crates - Wave 5 (`src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/src/storage/importers.rs`)**:
+  - Bumped `rusqlite` to `0.40.2` with bundled native SQLite (PR #32).
+  - Updated CSV/JSON importer row count deserialization from signed 64-bit integer to `usize`.
 
 ### Fixed
 - **Linux WebKitGTK DMA-BUF Heap Corruption Prevention (`src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `package.json`)**:
