@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Performance
+- **CSS GPU Compositor & Idle Animation Optimization (`src/index.css`)**:
+  - Eliminated continuous 60 FPS `box-shadow` repaints in `pulse-emerald` and `server-pulse` by migrating pulse effects to hardware-composited `transform` and `opacity` rings.
+  - Removed expensive real-time `backdrop-filter: blur(12px)` passes from secondary buttons (`.btn-secondary`), replacing them with lightweight high-contrast alpha fills.
+  - Promoted the primary scrolling viewport (`.main-content`) to a dedicated GPU compositing layer using `-webkit-transform: translateZ(0); transform: translateZ(0);` and `-webkit-overflow-scrolling: touch;`.
+- **Offscreen DOM Deferral (`src/index.css`)**:
+  - Implemented Modern Web Guidance `content-visibility: auto; contain-intrinsic-size: auto none auto <size>;` across tactical firearm cards, ammo cards, showcase decks, stat cards, and table rows to eliminate layout and paint work for offscreen content.
+  - Added `@supports not (content-visibility: auto)` layout/style/paint containment fallback.
+- **React IPC Query Deduplication & Telemetry Memoization (`src/pages/Dashboard.tsx`, `src/pages/AmmoDashboard.tsx`)**:
+  - Deduplicated mount IPC fetches against `useVaultStore` in `Dashboard.tsx` and `AmmoDashboard.tsx`, preventing redundant bursts of 5 concurrent SQLite queries over the IPC bridge.
+  - Precomputed and memoized firearm maintenance telemetry (`lifetimeRounds`, `dirtyRounds`, `threshold`, `wearPct`, `isDue`) in `Dashboard.tsx`, eliminating repetitive date parsing and log-sorting loops during card and table renders.
+- **Native Rust Cargo Dev Profile Optimization (`src-tauri/Cargo.toml`)**:
+  - Configured `[profile.dev] opt-level = 1` and `[profile.dev.package."*"] opt-level = 2` so that cryptographic operations (PBKDF2, AES-GCM), SQLite mapping, and thumbnail decoding execute at near-release speed during development.
+- **Bundle Chunk Optimization (`vite.config.ts`)**:
+  - Tuned Rollup chunking rules and `chunkSizeWarningLimit` to isolate vendor chunks and keep the primary entry bundle under 250 kB.
+
 ### Security
 - **LAN Sync Daemon Hardening (`src-tauri/src/server/mod.rs`)**:
   - Implemented mandatory companion token authorization on `/api/inventory/cache`, `/api/inventory/summary`, `/api/storage-locations`, and `/api/pair`.

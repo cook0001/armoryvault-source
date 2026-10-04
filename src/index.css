@@ -738,6 +738,9 @@ pre,
   padding: 2rem 2.5rem;
   position: relative;
   z-index: 1;
+  -webkit-overflow-scrolling: touch;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 /* Custom Scrollbar */
@@ -847,8 +850,9 @@ button {
   font-family: var(--font-heading);
   font-weight: 600;
   font-size: 0.9rem;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(30, 41, 59, 0.7);
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
 }
 
 .btn-secondary:hover {
@@ -918,7 +922,7 @@ button {
   box-shadow: var(--shadow-sm);
   contain: content;
   content-visibility: auto;
-  contain-intrinsic-size: 0 100px;
+  contain-intrinsic-size: auto none auto 100px;
 }
 
 .stat-card {
@@ -933,6 +937,8 @@ button {
   position: relative;
   overflow: hidden;
   contain: content;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 110px;
 }
 
 .stat-card:hover {
@@ -1151,7 +1157,7 @@ button {
   cursor: pointer;
   contain: content;
   content-visibility: auto;
-  contain-intrinsic-size: 0 240px;
+  contain-intrinsic-size: auto none auto 240px;
 }
 
 .tactical-card:hover {
@@ -1679,6 +1685,11 @@ tr {
   transition: background 0.15s ease;
 }
 
+.table-container tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 48px;
+}
+
 tr:last-child {
   border-bottom: none;
 }
@@ -1716,7 +1727,7 @@ tr:hover {
 .storage-quick-card {
   contain: content;
   content-visibility: auto;
-  contain-intrinsic-size: 0 160px;
+  contain-intrinsic-size: auto none auto 160px;
 }
 
 .storage-quick-card:hover {
@@ -1877,23 +1888,35 @@ dialog.modal,
   height: 8px;
   background-color: #10b981;
   border-radius: 50%;
+.status-indicator.online {
+  background: var(--success);
   display: inline-block;
-  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-  animation: pulse-emerald 2s infinite;
+  position: relative;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.status-indicator.online::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(16, 185, 129, 0.7);
+  animation: pulse-emerald 2s infinite ease-out;
+  pointer-events: none;
 }
 
 @keyframes pulse-emerald {
   0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    transform: scale(0.9);
+    opacity: 0.8;
   }
   70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+    transform: scale(1.8);
+    opacity: 0;
   }
   100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    transform: scale(1.8);
+    opacity: 0;
   }
 }
 
@@ -2150,10 +2173,10 @@ dialog.modal,
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 1.25rem 1.5rem;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
   position: relative;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 120px;
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease;
@@ -2183,7 +2206,7 @@ dialog.modal,
 .ammo-card {
   contain: content;
   content-visibility: auto;
-  contain-intrinsic-size: 0 160px;
+  contain-intrinsic-size: auto none auto 180px;
   transition:
     transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
@@ -5375,23 +5398,22 @@ dialog.modal,
   height: 8px;
   background: #10b981;
   border-radius: 50%;
-  box-shadow: 0 0 8px #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
   animation: server-pulse 2s infinite ease-in-out;
 }
 
 @keyframes server-pulse {
   0% {
     transform: scale(0.9);
-    opacity: 0.7;
+    opacity: 0.75;
   }
   50% {
     transform: scale(1.2);
     opacity: 1;
-    box-shadow: 0 0 12px #34d399;
   }
   100% {
     transform: scale(0.9);
-    opacity: 0.7;
+    opacity: 0.75;
   }
 }
 
@@ -5974,4 +5996,18 @@ dialog.modal,
   border-radius: 9999px;
   transition: width 0.25s ease-out;
 }
+
+/* Modern Web Guidance: Graceful layout/style/paint containment fallback */
+@supports not (content-visibility: auto) {
+  .card,
+  .stat-card,
+  .tactical-card,
+  .storage-quick-card,
+  .ammo-showcase-card,
+  .ammo-card,
+  .table-container tbody tr {
+    contain: layout style paint;
+  }
+}
+
 

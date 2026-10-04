@@ -219,8 +219,8 @@ export const Dashboard = () => {
   };
 
   useEffect(() => {
-    loadData();
-    const handleReload = () => loadData();
+    loadData(false);
+    const handleReload = () => loadData(true);
     const handleThemeChange = (e: any) => {
       if (e?.detail) {
         setThemeConfig(e.detail);
@@ -234,7 +234,16 @@ export const Dashboard = () => {
     };
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (force = false) => {
+    if (!force && vaultFirearms && vaultFirearms.length > 0) {
+      setFirearms(vaultFirearms);
+      if (vaultAmmoList) setAmmoList(vaultAmmoList);
+      if (vaultAccessories) setAccessories(vaultAccessories);
+      if (vaultComponents) setComponents(vaultComponents);
+      if (vaultStorageLocations) setStorageLocations(vaultStorageLocations);
+      return;
+    }
+
     if (window.api) {
       const [firearmData, ammoData, accsData, compsData, locsData] = await Promise.all([
         window.api.getFirearms(),
@@ -381,7 +390,45 @@ export const Dashboard = () => {
     0
   );
 
-  const serviceDueCount = firearms.filter((f) => isMaintenanceDue(f)).length;
+  // Precompute telemetry rounds & maintenance state once per firearms list mutation to avoid O(N log N) log scans during sorting
+  const firearmRoundsMap = useMemo(() => {
+    const map = new Map<
+      number,
+      { lifetime: number; dirty: number; threshold: number; wearPct: number; isDue: boolean }
+    >();
+    for (const f of firearms) {
+      if (f.id !== undefined) {
+        const lifetime = getLifetimeRounds(f);
+        const dirty = getDirtyRounds(f);
+        const threshold = f.maintenance_round_threshold || 500;
+        const wearPct = Math.min(100, Math.round((dirty / threshold) * 100));
+        let isDue = false;
+        if (!f.is_sold) {
+          if (f.maintenance_schedules && f.maintenance_schedules.length > 0) {
+            isDue = f.maintenance_schedules.some((s) => {
+              const roundsSince = lifetime - (s.last_performed_rounds || 0);
+              return roundsSince >= (s.interval_rounds || 3000);
+            });
+          }
+          if (!isDue && dirty >= threshold) {
+            isDue = true;
+          }
+        }
+        map.set(f.id, { lifetime, dirty, threshold, wearPct, isDue });
+      }
+    }
+    return map;
+  }, [firearms]);
+
+  const serviceDueCount = useMemo(() => {
+    let count = 0;
+    for (const f of firearms) {
+      if (f.id !== undefined && firearmRoundsMap.get(f.id)?.isDue) {
+        count++;
+      }
+    }
+    return count;
+  }, [firearms, firearmRoundsMap]);
 
   // Pre-index storage locations for O(1) instant badge lookups
   const storageIndex = useMemo(() => buildStorageIndex(storageLocations), [storageLocations]);
@@ -402,20 +449,6 @@ export const Dashboard = () => {
     }
     return map;
   }, [accessories]);
-
-  // Precompute telemetry rounds once per firearms list mutation to avoid O(N log N) log scans during sorting
-  const firearmRoundsMap = useMemo(() => {
-    const map = new Map<number, { lifetime: number; dirty: number }>();
-    for (const f of firearms) {
-      if (f.id !== undefined) {
-        map.set(f.id, {
-          lifetime: getLifetimeRounds(f),
-          dirty: getDirtyRounds(f),
-        });
-      }
-    }
-    return map;
-  }, [firearms]);
 
   // Category counts for chip badges
   const categoryCounts = useMemo(() => {
@@ -473,7 +506,7 @@ export const Dashboard = () => {
         } else if (categoryChip === 'vintage') {
           if (!isVintageFirearm(f)) return false;
         } else if (categoryChip === 'service_due') {
-          if (!isMaintenanceDue(f)) return false;
+          if (f.id === undefined || !firearmRoundsMap.get(f.id)?.isDue) return false;
         } else if (categoryChip === 'nfa') {
           if (!f.is_nfa) return false;
         }
@@ -1733,12 +1766,15 @@ export const Dashboard = () => {
               const roundsInfo = (f.id !== undefined ? firearmRoundsMap.get(f.id) : null) || {
                 lifetime: 0,
                 dirty: 0,
+                threshold: f.maintenance_round_threshold || 500,
+                wearPct: 0,
+                isDue: false,
               };
               const lifetimeRounds = roundsInfo.lifetime;
               const dirtyRounds = roundsInfo.dirty;
-              const threshold = f.maintenance_round_threshold || 500;
-              const wearPct = Math.min(100, Math.round((dirtyRounds / threshold) * 100));
-              const isDue = isMaintenanceDue(f);
+              const threshold = roundsInfo.threshold;
+              const wearPct = roundsInfo.wearPct;
+              const isDue = roundsInfo.isDue;
               const mountedAccs =
                 (f.id !== undefined ? mountedAccessoriesMap.get(f.id) : null) || [];
               const imageSrc = getFirearmImageSrc(f, true);
@@ -2059,10 +2095,12 @@ export const Dashboard = () => {
                 const roundsInfo = (f.id !== undefined ? firearmRoundsMap.get(f.id) : null) || {
                   lifetime: 0,
                   dirty: 0,
+                  wearPct: 0,
+                  isDue: false,
                 };
                 const lifetimeRounds = roundsInfo.lifetime;
                 const dirtyRounds = roundsInfo.dirty;
-                const isDue = isMaintenanceDue(f);
+                const isDue = roundsInfo.isDue;
                 const imageSrc = getFirearmImageSrc(f, true);
 
                 return (

@@ -201,7 +201,14 @@ export const AmmoDashboard = () => {
   const customCategories = useMemo(() => buildCustomCategories(ammoList), [ammoList]);
 
   // Load Data
-  const loadData = async () => {
+  const loadData = async (force = false) => {
+    if (!force && vaultAmmoList && vaultAmmoList.length > 0) {
+      setAmmoList(vaultAmmoList);
+      if (vaultComponents) setComponents(vaultComponents);
+      if (vaultStorageLocations) setStorageLocations(vaultStorageLocations);
+      return;
+    }
+
     if (window.api) {
       const [ammoData, compData, locData] = await Promise.all([
         window.api.getAmmo(),
@@ -215,11 +222,11 @@ export const AmmoDashboard = () => {
   };
 
   useEffect(() => {
-    loadData();
+    loadData(false);
     let unsubscribe: (() => void) | undefined;
     if (window.api?.onSyncReceived) {
       unsubscribe = window.api.onSyncReceived(() => {
-        loadData();
+        loadData(true);
       });
     }
     return () => {
