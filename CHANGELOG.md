@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+- **Frontend Dependencies (`package.json`, `package-lock.json`)**:
+  - Bumped production dependencies: `lucide-react` to `^1.48.0`, `react-router-dom` to `^7.18.4`, and `react-window` to `^2.3.3` (PR #37).
+  - Bumped dev dependencies: `typescript` to `~7.0.2`, `vite` to `^8.3.1`, `vitest` to `^5.0.2`, `jsdom` to `^30.1.1`, `@types/node` to `^26.6.2`, and `@types/react-window` to `^2.0.0` (PR #38).
+- **CI / GitHub Actions Workflows (`.github/workflows/build-all.yml`, `.github/workflows/qc.yml`)**:
+  - Updated GitHub Actions runners: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, and `tauri-apps/tauri-action@v1` (PR #29).
+
 ## [3.1.0] - 2026-09-20
 
 ### Added
