@@ -177,10 +177,10 @@ jobs:
     if: always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true') && !contains(needs.build-tauri.result, 'cancelled')
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all installer artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           path: release-artifacts
 
