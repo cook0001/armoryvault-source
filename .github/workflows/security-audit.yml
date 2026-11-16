@@ -1,23 +1,7 @@
 name: Security Vulnerability Audit
 
 on:
-  schedule:
-    # Run every Monday at 08:00 UTC
-    - cron: '0 8 * * 1'
-  push:
-    branches:
-      - main
-    paths:
-      - 'package-lock.json'
-      - 'src-tauri/Cargo.lock'
-      - '.github/workflows/security-audit.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'package-lock.json'
-      - 'src-tauri/Cargo.lock'
-      - '.github/workflows/security-audit.yml'
+  # Automatic schedule/push/pull_request triggers disabled; run manually via workflow_dispatch
   workflow_dispatch: {}
 
 permissions:

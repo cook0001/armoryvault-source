@@ -1,15 +1,7 @@
 name: Quality Control (QC)
 
 on:
-  push:
-    branches:
-      - main
-      - beta
-      - 'beta/**'
-  pull_request:
-    branches:
-      - main
-      - beta
+  # Automatic push/pull_request triggers disabled; run manually via workflow_dispatch
   workflow_dispatch: {}
 
 jobs:

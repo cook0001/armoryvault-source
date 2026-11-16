@@ -1,8 +1,8 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Automatic pull_request trigger disabled
+  workflow_dispatch: {}
 
 permissions:
   contents: write
