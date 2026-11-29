@@ -182,7 +182,7 @@ jobs:
           fi
           echo "Generating SHA-256 checksums for release installers ($TAG_NAME)..."
           cd release-artifacts
-          find . -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.tar.gz" -o -name "*.zip" \) -exec sha256sum {} + | sed 's| \./[^/]*/|  |' | sort -k2 > ../SHA256SUMS.txt
+          find . -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.tar.gz" -o -name "*.zip" \) -exec sha256sum {} + | awk '{ sub(/^.*\//, "", $2); print $1 "  " $2 }' | sort -k2 > ../SHA256SUMS.txt
           cd ..
           echo "SHA256SUMS.txt contents:"
           cat SHA256SUMS.txt
