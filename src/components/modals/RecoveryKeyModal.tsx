@@ -162,10 +162,12 @@ INSTRUCTIONS:
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: '#1e293b',
+          backgroundColor: 'var(--bg-surface)',
+          color: 'var(--text-primary)',
           borderRadius: '16px',
-          border: '1px solid #334155',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+          border: '1px solid var(--border-light)',
+          boxShadow: 'var(--shadow-lg)',
+          padding: 0,
           overflow: 'hidden',
         }}
       >
@@ -177,7 +179,7 @@ INSTRUCTIONS:
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'var(--bg-elevated, #181c22)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -193,13 +195,20 @@ INSTRUCTIONS:
                 border: '1px solid rgba(245, 158, 11, 0.3)',
               }}
             >
-              <ShieldAlert size={20} style={{ color: '#fbbf24' }} />
+              <ShieldAlert size={20} style={{ color: 'var(--warning)' }} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.2rem', color: '#f8fafc', fontWeight: 600 }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: '1.2rem',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                }}
+              >
                 Emergency Recovery Key
               </h2>
-              <p style={{ margin: '0.15rem 0 0', color: '#94a3b8', fontSize: '0.8rem' }}>
+              <p style={{ margin: '0.15rem 0 0', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                 Master cryptographic unlock key for your local encrypted database
               </p>
             </div>
@@ -211,7 +220,7 @@ INSTRUCTIONS:
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94a3b8',
+              color: 'var(--text-secondary)',
               fontSize: '1.5rem',
               cursor: 'pointer',
               lineHeight: 1,
@@ -226,8 +235,8 @@ INSTRUCTIONS:
           {newKeyGenerated && (
             <div
               style={{
-                backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
+                backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
                 borderRadius: '10px',
                 padding: '1rem',
                 marginBottom: '1.25rem',
@@ -238,12 +247,12 @@ INSTRUCTIONS:
             >
               <CheckCircle2
                 size={20}
-                style={{ color: '#34d399', flexShrink: 0, marginTop: '2px' }}
+                style={{ color: 'var(--success)', flexShrink: 0, marginTop: '2px' }}
               />
               <div>
                 <strong
                   style={{
-                    color: '#6ee7b7',
+                    color: 'var(--success)',
                     display: 'block',
                     fontSize: '0.9rem',
                     marginBottom: '0.2rem',
@@ -251,7 +260,7 @@ INSTRUCTIONS:
                 >
                   Vault Re-Keyed Successfully!
                 </strong>
-                <span style={{ color: '#a7f3d0', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.4 }}>
                   All database records have been re-encrypted with your new Master Key. Your old
                   recovery code is now obsolete. Please save the new key below!
                 </span>
@@ -262,8 +271,8 @@ INSTRUCTIONS:
           {/* Key Display Card */}
           <div
             style={{
-              backgroundColor: '#090d16',
-              border: '1px solid #334155',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--border-light)',
               borderRadius: '12px',
               padding: '1.25rem',
               marginBottom: '1.25rem',
@@ -281,7 +290,7 @@ INSTRUCTIONS:
                 style={{
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--text-secondary)',
                   textTransform: 'uppercase',
                   letterSpacing: '0.5px',
                 }}
@@ -292,7 +301,7 @@ INSTRUCTIONS:
                 style={{
                   fontSize: '0.75rem',
                   backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                  color: '#34d399',
+                  color: 'var(--success)',
                   padding: '0.15rem 0.5rem',
                   borderRadius: '4px',
                   border: '1px solid rgba(16, 185, 129, 0.3)',
@@ -306,12 +315,13 @@ INSTRUCTIONS:
               style={{
                 fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                 fontSize: '0.85rem',
-                color: '#38bdf8',
-                backgroundColor: '#030712',
+                color: 'var(--accent)',
+                backgroundColor: 'var(--bg-input)',
                 padding: '0.85rem 1rem',
                 borderRadius: '8px',
-                border: '1px solid #1e293b',
+                border: '1px solid var(--border-light)',
                 wordBreak: 'break-all',
+                overflowWrap: 'anywhere',
                 lineHeight: 1.6,
                 userSelect: 'all',
                 marginBottom: '1rem',
@@ -334,7 +344,7 @@ INSTRUCTIONS:
                   gap: '0.5rem',
                   padding: '0.65rem 1rem',
                   fontSize: '0.85rem',
-                  backgroundColor: copied ? '#059669' : '#2563eb',
+                  backgroundColor: copied ? 'var(--success)' : 'var(--accent)',
                 }}
               >
                 {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -352,8 +362,8 @@ INSTRUCTIONS:
                   gap: '0.5rem',
                   padding: '0.65rem 1rem',
                   fontSize: '0.85rem',
-                  color: downloaded ? '#34d399' : '#e2e8f0',
-                  borderColor: downloaded ? '#059669' : '#475569',
+                  color: downloaded ? 'var(--success)' : 'var(--text-primary)',
+                  borderColor: downloaded ? 'var(--success)' : 'var(--border-light)',
                 }}
               >
                 {downloaded ? <Check size={16} /> : <Download size={16} />}
@@ -365,27 +375,27 @@ INSTRUCTIONS:
           {/* Explanation Banner */}
           <div
             style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid #334155',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--border-light)',
               borderRadius: '10px',
               padding: '1rem',
               marginBottom: '1.25rem',
               fontSize: '0.8rem',
-              color: '#94a3b8',
+              color: 'var(--text-secondary)',
               lineHeight: 1.5,
             }}
           >
             <p
               style={{
                 margin: '0 0 0.5rem',
-                color: '#e2e8f0',
+                color: 'var(--text-primary)',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
               }}
             >
-              <Lightbulb size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+              <Lightbulb size={16} style={{ color: 'var(--warning)', flexShrink: 0 }} />
               <span>What is the Recovery Key?</span>
             </p>
             <p style={{ margin: 0 }}>
@@ -400,18 +410,19 @@ INSTRUCTIONS:
           {!isRegenerating ? (
             <div
               style={{
-                borderTop: '1px solid #334155',
+                borderTop: '1px solid var(--border-subtle)',
                 paddingTop: '1rem',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: '1rem',
               }}
             >
               <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#f8fafc' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   Lost or Compromised Key?
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.15rem' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                   Generate a brand new recovery key and re-encrypt your vault database.
                 </div>
               </div>
@@ -423,7 +434,7 @@ INSTRUCTIONS:
                   setError(null);
                 }}
                 style={{
-                  color: '#f59e0b',
+                  color: 'var(--warning)',
                   borderColor: 'rgba(245, 158, 11, 0.4)',
                   fontSize: '0.8rem',
                   padding: '0.5rem 0.85rem',
@@ -438,7 +449,7 @@ INSTRUCTIONS:
             <div
               style={{
                 backgroundColor: 'rgba(245, 158, 11, 0.08)',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
                 borderRadius: '10px',
                 padding: '1.25rem',
                 marginTop: '0.5rem',
@@ -452,15 +463,15 @@ INSTRUCTIONS:
                   marginBottom: '0.5rem',
                 }}
               >
-                <AlertTriangle size={18} style={{ color: '#f59e0b' }} />
-                <h4 style={{ margin: 0, fontSize: '0.95rem', color: '#fbbf24', fontWeight: 600 }}>
+                <AlertTriangle size={18} style={{ color: 'var(--warning)' }} />
+                <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--warning)', fontWeight: 600 }}>
                   Confirm Vault Re-Keying
                 </h4>
               </div>
               <p
                 style={{
                   fontSize: '0.75rem',
-                  color: '#fcd34d',
+                  color: 'var(--text-secondary)',
                   margin: '0 0 1rem',
                   lineHeight: 1.4,
                 }}
@@ -473,12 +484,12 @@ INSTRUCTIONS:
               {error && (
                 <div
                   style={{
-                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
                     borderRadius: '6px',
                     padding: '0.65rem 0.85rem',
                     marginBottom: '0.75rem',
-                    color: '#fca5a5',
+                    color: 'var(--danger)',
                     fontSize: '0.8rem',
                   }}
                 >
@@ -493,7 +504,7 @@ INSTRUCTIONS:
                       display: 'block',
                       fontSize: '0.8rem',
                       fontWeight: 600,
-                      color: '#e2e8f0',
+                      color: 'var(--text-primary)',
                       marginBottom: '0.35rem',
                     }}
                   >
@@ -506,10 +517,10 @@ INSTRUCTIONS:
                       style={{
                         width: '100%',
                         padding: '0.6rem 2.5rem 0.6rem 0.75rem',
-                        backgroundColor: '#0f172a',
-                        border: '1px solid #475569',
+                        backgroundColor: 'var(--bg-input)',
+                        border: '1px solid var(--border-light)',
                         borderRadius: '6px',
-                        color: '#f8fafc',
+                        color: 'var(--text-primary)',
                         fontSize: '0.9rem',
                       }}
                       placeholder="Master Password"
@@ -528,7 +539,7 @@ INSTRUCTIONS:
                         transform: 'translateY(-50%)',
                         background: 'transparent',
                         border: 'none',
-                        color: '#64748b',
+                        color: 'var(--text-muted)',
                         cursor: 'pointer',
                       }}
                     >
@@ -573,10 +584,10 @@ INSTRUCTIONS:
         <div
           style={{
             padding: '1rem 1.5rem',
-            borderTop: '1px solid #334155',
+            borderTop: '1px solid var(--border-subtle)',
             display: 'flex',
             justifyContent: 'flex-end',
-            background: 'rgba(15, 23, 42, 0.6)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <button

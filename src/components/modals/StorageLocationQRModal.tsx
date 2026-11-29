@@ -33,6 +33,18 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
     }
   }, [isOpen, location]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const generateQR = async () => {
     if (!location) return;
     try {
@@ -149,7 +161,7 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'rgba(15, 23, 42, 0.95)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -158,12 +170,12 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
                 width: 36,
                 height: 36,
                 borderRadius: 8,
-                background: 'rgba(56, 189, 248, 0.15)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
+                background: 'var(--accent-badge-bg)',
+                border: '1px solid var(--accent-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#38bdf8',
+                color: 'var(--accent)',
               }}
             >
               <QrCode size={20} />
@@ -178,9 +190,12 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close dialog"
+            title="Close"
             onClick={onClose}
             style={{
-              background: 'rgba(255, 255, 255, 0.05)',
+              background: 'var(--bg-surface)',
               border: '1px solid var(--border-light)',
               borderRadius: '8px',
               padding: '6px',
@@ -359,7 +374,7 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
             display: 'flex',
             justifyContent: 'flex-end',
             gap: '0.75rem',
-            background: 'rgba(15, 23, 42, 0.95)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <button

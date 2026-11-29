@@ -2,6 +2,8 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
+  Check,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -27,6 +29,7 @@ export const VaultLogin: React.FC<Props> = ({ isSetup, hasLegacyVault = false, o
   const [error, setError] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [showRecoveryCode, setShowRecoveryCode] = useState(false);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [useRecovery, setUseRecovery] = useState(false);
 
   // One-way legacy v2/v3 vault migration mode
@@ -166,16 +169,34 @@ export const VaultLogin: React.FC<Props> = ({ isSetup, hasLegacyVault = false, o
             <span className="vault-recovery-code-text">
               {showRecoveryCode
                 ? recoveryCode
-                : '••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••••'}
+                : '•••••••• •••••••• •••••••• •••••••• •••••••• •••••••• •••••••• ••••••••'}
             </span>
-            <button
-              type="button"
-              className="btn-icon"
-              onClick={() => setShowRecoveryCode(!showRecoveryCode)}
-              title={showRecoveryCode ? 'Hide recovery key' : 'Reveal recovery key'}
-            >
-              {showRecoveryCode ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+            <div className="vault-recovery-code-actions">
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setShowRecoveryCode(!showRecoveryCode)}
+                title={showRecoveryCode ? 'Hide recovery key' : 'Reveal recovery key'}
+              >
+                {showRecoveryCode ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(recoveryCode);
+                    setCopiedRecovery(true);
+                    setTimeout(() => setCopiedRecovery(false), 2000);
+                  } catch {
+                    // Clipboard permission unavailable
+                  }
+                }}
+                title={copiedRecovery ? 'Copied recovery key' : 'Copy recovery key'}
+              >
+                {copiedRecovery ? <Check size={18} /> : <Copy size={18} />}
+              </button>
+            </div>
           </div>
 
           <button

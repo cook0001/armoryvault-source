@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-11-29
+
+### Bug Fixes
+- Fixed the recovery key display on the vault setup screen overflowing past the reveal button and card container, and added a Copy action alongside Reveal.
+- Fixed false `C&R` tagging on modern firearms graded with `NRA` condition labels by matching vintage/C&R classification strictly against `firearm_type`.
+- Fixed invisible dark-on-dark `<h1>` headings across pages and resolved Light Mode contrast, hardcoded dark modal surfaces, and modal opacity bleed-through across Settings, Storage Detail, Storage QR, Activity Log, SKU Manager, Recovery Key, Change Password, Label Studio, Bound Book, NFA Tracker, and Firearm Details.
+- Fixed `log_range_session` to read numeric ammunition grain weights when recording `ammo_used` and keep `firearm.round_count` synchronized with logged range trips.
+- Fixed `FirearmForm` photo previews to resolve paths through `getLocalImageUrl()`, pinned form footers outside scrolling modal bodies (`AmmoModal`, `AccessoryModal`, `ReloadingComponentModal`), added `Escape` close handling on modals, and fixed storage `+N more` counts and singular/plural labels.
+
+### Print & PDF Exports
+- Added native JPEG photo embedding (decrypting `.avenc` media strictly in memory) to Insurance Appraisal Binder, Armorer Work Order, and Bill of Sale PDFs, including a 2-column Photographic Asset Schedule in the Insurance Appraisal Binder.
+- Fixed accessory (`manufacturer`/`model`/`serialNumber`) and ammunition (`manufacturer`/`projectile`/`type`) field mappings in Insurance Appraisal PDF generation, included NFA accessories alongside NFA firearms, prevented orphaned PDF section headings, and resolved Work Order header title/metadata overlap.
+- Fixed Batch Label Studio printing a blank page (`no-print` previously wrapped `.printable-sheet-area`), replaced placeholder QR SVGs with real `qrcode` codes, fixed ammo label field mapping, and added multi-sheet print support.
+- Added firearm photo display and multi-page `@media print` support to the Gunsmith Dossier, added `@media print` isolation to `AmmoCanLabelModal`, and enabled `.print-header` visibility when printing Bound Book and NFA Tracker views.
+
 ## [4.0.0] - 2026-11-28
 
 ### Scope & Architecture

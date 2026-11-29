@@ -206,7 +206,7 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'rgba(15, 23, 42, 0.95)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -998,7 +998,7 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'rgba(15, 23, 42, 0.95)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <button

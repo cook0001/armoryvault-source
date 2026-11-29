@@ -1329,7 +1329,7 @@ export const AmmoDashboard = () => {
                       fontSize: '1.4rem',
                       fontWeight: 700,
                       margin: '0.4rem 0 0.2rem',
-                      color: '#fff',
+                      color: 'var(--text-primary)',
                     }}
                   >
                     {top.count.toLocaleString()}{' '}
@@ -1418,10 +1418,9 @@ export const AmmoDashboard = () => {
           style={{
             padding: '0.5rem 1.15rem',
             fontSize: '0.9rem',
-            background: activeDepotView === 'ammo' ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
-            borderColor:
-              activeDepotView === 'ammo' ? 'var(--accent-primary)' : 'var(--border-light)',
-            color: activeDepotView === 'ammo' ? '#93c5fd' : 'var(--text-secondary)',
+            background: activeDepotView === 'ammo' ? 'var(--accent)' : 'var(--bg-surface)',
+            borderColor: activeDepotView === 'ammo' ? 'var(--accent)' : 'var(--border-light)',
+            color: activeDepotView === 'ammo' ? '#ffffff' : 'var(--text-secondary)',
           }}
         >
           <Target size={16} />
@@ -1436,9 +1435,20 @@ export const AmmoDashboard = () => {
                 setSelectedFilterChip('all');
               }}
               className={`btn-secondary ${activeDepotView === 'reloading' ? 'active' : ''}`}
+              style={{
+                padding: '0.5rem 1.15rem',
+                fontSize: '0.9rem',
+                background: activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--bg-surface)',
+                borderColor:
+                  activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--border-light)',
+                color: activeDepotView === 'reloading' ? '#ffffff' : 'var(--text-secondary)',
+              }}
             >
               <FlaskConical size={16} />
-              <span>Reloading Supplies ({components.length} Items)</span>
+              <span>
+                Reloading Supplies ({components.length}{' '}
+                {components.length === 1 ? 'Item' : 'Items'})
+              </span>
             </button>
 
             <button
@@ -1447,6 +1457,14 @@ export const AmmoDashboard = () => {
                 setSelectedFilterChip('all');
               }}
               className={`btn-secondary ${activeDepotView === 'combined' ? 'active' : ''}`}
+              style={{
+                padding: '0.5rem 1.15rem',
+                fontSize: '0.9rem',
+                background: activeDepotView === 'combined' ? 'var(--accent)' : 'var(--bg-surface)',
+                borderColor:
+                  activeDepotView === 'combined' ? 'var(--accent)' : 'var(--border-light)',
+                color: activeDepotView === 'combined' ? '#ffffff' : 'var(--text-secondary)',
+              }}
             >
               <Layers size={16} />
               <span>Combined Overview</span>

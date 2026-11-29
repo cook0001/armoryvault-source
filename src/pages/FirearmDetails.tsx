@@ -272,6 +272,8 @@ export const FirearmDetails = () => {
         sold_price: firearm.sold_price || 0,
         sale_notes: firearm.sale_notes || '',
         sold_to_name: firearm.sold_to_name || '',
+        condition: firearm.condition || '',
+        image_path: firearm.image_path || firearm.photos?.[0] || '',
       });
       if (res) {
         alert('Bill of Sale PDF exported successfully.');
@@ -674,7 +676,7 @@ export const FirearmDetails = () => {
             className="header-actions"
             style={{
               gap: '0.5rem',
-              background: 'rgba(11, 15, 25, 0.6)',
+              background: 'var(--bg-secondary)',
               padding: '0.35rem 0.6rem',
               borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--border-light)',
@@ -689,7 +691,7 @@ export const FirearmDetails = () => {
                   fontSize: '0.85rem',
                   background: 'transparent',
                   border: 'none',
-                  color: '#4ade80',
+                  color: 'var(--success)',
                 }}
               >
                 <DollarSign size={14} /> Mark Sold
@@ -732,7 +734,7 @@ export const FirearmDetails = () => {
                 fontSize: '0.85rem',
                 background: 'transparent',
                 border: 'none',
-                color: '#60a5fa',
+                color: 'var(--accent)',
               }}
             >
               <Printer size={14} /> Print QR
@@ -761,7 +763,7 @@ export const FirearmDetails = () => {
                 fontSize: '0.85rem',
                 background: 'transparent',
                 border: 'none',
-                color: '#60a5fa',
+                color: 'var(--accent)',
               }}
             >
               <Upload size={14} /> Save QR
@@ -774,7 +776,7 @@ export const FirearmDetails = () => {
                 fontSize: '0.85rem',
                 background: 'transparent',
                 border: 'none',
-                color: '#38bdf8',
+                color: 'var(--accent)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',

@@ -116,14 +116,26 @@ export const Dashboard = () => {
       setIsExportingBinder(true);
       const activeFirearms = firearms.filter((f) => !f.is_sold);
       const totalRounds = ammoList.reduce((sum, a) => sum + (Number(a.count) || 0), 0);
-      const nfaItems = activeFirearms
-        .filter((f) => f.is_nfa)
-        .map((f) => ({
-          name: `${f.make} ${f.model}`,
-          serial: f.serial_number,
-          type: f.nfa_type || 'NFA Registered',
-          value: Number(f.purchase_price) || 0,
-        }));
+      const nfaItems = [
+        ...activeFirearms
+          .filter((f) => f.is_nfa)
+          .map((f) => ({
+            name: `${f.make} ${f.model}`,
+            serial: f.serial_number,
+            type: f.nfa_type || 'NFA Registered',
+            value: Number(f.purchase_price) || 0,
+            image_path: f.image_path || f.photos?.[0] || '',
+          })),
+        ...accessories
+          .filter((a) => a.is_nfa)
+          .map((a) => ({
+            name: `${a.manufacturer} ${a.model}`.trim(),
+            serial: a.serialNumber || '',
+            type: a.nfa_type || a.type || 'NFA Accessory',
+            value: Number(a.value) || 0,
+            image_path: a.photo || a.photos?.[0] || '',
+          })),
+      ];
 
       let maskSerials = false;
       if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -196,6 +208,7 @@ export const Dashboard = () => {
               .reduce((sum, l) => sum + (l.rounds_fired || 0), 0) ||
             (f as any).round_count ||
             0,
+          image_path: f.image_path || f.photos?.[0] || '',
           notes: f.notes || '',
         })),
         accessories,
@@ -331,13 +344,11 @@ export const Dashboard = () => {
 
   const isVintageFirearm = (f: Firearm) => {
     const typeStr = (f.firearm_type || '').toLowerCase();
-    const condStr = (f.condition || '').toLowerCase();
     return (
       typeStr.includes('curio') ||
+      typeStr.includes('c&r') ||
       typeStr.includes('surplus') ||
-      typeStr.includes('antique') ||
-      condStr.includes('cmp') ||
-      condStr.includes('nra')
+      typeStr.includes('antique')
     );
   };
 
@@ -815,10 +826,10 @@ export const Dashboard = () => {
             {/* Firearms */}
             <div
               style={{
-                background: 'rgba(255,255,255,0.02)',
+                background: 'var(--bg-secondary)',
                 padding: '0.75rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
+                border: '1px solid var(--border-subtle)',
               }}
             >
               <div
@@ -830,7 +841,7 @@ export const Dashboard = () => {
                 }}
               >
                 <span>Firearms ({firearms.filter((f) => !f.is_sold).length})</span>
-                <span style={{ fontWeight: 600, color: '#60a5fa' }}>
+                <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
                   {Math.round((firearmsVal / grandTotalVal) * 100)}%
                 </span>
               </div>
@@ -839,14 +850,14 @@ export const Dashboard = () => {
                   fontSize: '1.1rem',
                   fontWeight: 'bold',
                   margin: '0.2rem 0',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                 }}
               >
                 {maskValue(formatCurrency(firearmsVal), 'currency', themeConfig.privacyMode)}
               </div>
               <div
                 style={{
-                  background: 'rgba(255,255,255,0.08)',
+                  background: 'var(--border-subtle)',
                   borderRadius: '4px',
                   height: '5px',
                   overflow: 'hidden',
@@ -855,7 +866,7 @@ export const Dashboard = () => {
                 <div
                   style={{
                     width: `${(firearmsVal / grandTotalVal) * 100}%`,
-                    background: '#60a5fa',
+                    background: 'var(--accent)',
                     height: '100%',
                   }}
                 />
@@ -865,10 +876,10 @@ export const Dashboard = () => {
             {/* Accessories */}
             <div
               style={{
-                background: 'rgba(255,255,255,0.02)',
+                background: 'var(--bg-secondary)',
                 padding: '0.75rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(16, 185, 129, 0.2)',
+                border: '1px solid var(--border-subtle)',
               }}
             >
               <div
@@ -880,7 +891,7 @@ export const Dashboard = () => {
                 }}
               >
                 <span>Optics & Mounted</span>
-                <span style={{ fontWeight: 600, color: '#34d399' }}>
+                <span style={{ fontWeight: 600, color: 'var(--success)' }}>
                   {Math.round((accessoriesVal / grandTotalVal) * 100)}%
                 </span>
               </div>
@@ -889,14 +900,14 @@ export const Dashboard = () => {
                   fontSize: '1.1rem',
                   fontWeight: 'bold',
                   margin: '0.2rem 0',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                 }}
               >
                 {maskValue(formatCurrency(accessoriesVal), 'currency', themeConfig.privacyMode)}
               </div>
               <div
                 style={{
-                  background: 'rgba(255,255,255,0.08)',
+                  background: 'var(--border-subtle)',
                   borderRadius: '4px',
                   height: '5px',
                   overflow: 'hidden',
@@ -905,7 +916,7 @@ export const Dashboard = () => {
                 <div
                   style={{
                     width: `${(accessoriesVal / grandTotalVal) * 100}%`,
-                    background: '#34d399',
+                    background: 'var(--success)',
                     height: '100%',
                   }}
                 />
@@ -915,10 +926,10 @@ export const Dashboard = () => {
             {/* Ammo */}
             <div
               style={{
-                background: 'rgba(255,255,255,0.02)',
+                background: 'var(--bg-secondary)',
                 padding: '0.75rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(245, 158, 11, 0.2)',
+                border: '1px solid var(--border-subtle)',
               }}
             >
               <div
@@ -930,7 +941,7 @@ export const Dashboard = () => {
                 }}
               >
                 <span>Ammunition Stock</span>
-                <span style={{ fontWeight: 600, color: '#fbbf24' }}>
+                <span style={{ fontWeight: 600, color: 'var(--warning)' }}>
                   {Math.round((ammoVal / grandTotalVal) * 100)}%
                 </span>
               </div>
@@ -939,14 +950,14 @@ export const Dashboard = () => {
                   fontSize: '1.1rem',
                   fontWeight: 'bold',
                   margin: '0.2rem 0',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                 }}
               >
                 {maskValue(formatCurrency(ammoVal), 'currency', themeConfig.privacyMode)}
               </div>
               <div
                 style={{
-                  background: 'rgba(255,255,255,0.08)',
+                  background: 'var(--border-subtle)',
                   borderRadius: '4px',
                   height: '5px',
                   overflow: 'hidden',
@@ -955,7 +966,7 @@ export const Dashboard = () => {
                 <div
                   style={{
                     width: `${(ammoVal / grandTotalVal) * 100}%`,
-                    background: '#fbbf24',
+                    background: 'var(--warning)',
                     height: '100%',
                   }}
                 />
@@ -965,10 +976,10 @@ export const Dashboard = () => {
             {/* Reloading */}
             <div
               style={{
-                background: 'rgba(255,255,255,0.02)',
+                background: 'var(--bg-secondary)',
                 padding: '0.75rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(168, 85, 247, 0.2)',
+                border: '1px solid var(--border-subtle)',
               }}
             >
               <div
@@ -980,7 +991,7 @@ export const Dashboard = () => {
                 }}
               >
                 <span>Reloading Supplies</span>
-                <span style={{ fontWeight: 600, color: '#c084fc' }}>
+                <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
                   {Math.round((componentsVal / grandTotalVal) * 100)}%
                 </span>
               </div>
@@ -989,14 +1000,14 @@ export const Dashboard = () => {
                   fontSize: '1.1rem',
                   fontWeight: 'bold',
                   margin: '0.2rem 0',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                 }}
               >
                 {maskValue(formatCurrency(componentsVal), 'currency', themeConfig.privacyMode)}
               </div>
               <div
                 style={{
-                  background: 'rgba(255,255,255,0.08)',
+                  background: 'var(--border-subtle)',
                   borderRadius: '4px',
                   height: '5px',
                   overflow: 'hidden',
@@ -1005,7 +1016,7 @@ export const Dashboard = () => {
                 <div
                   style={{
                     width: `${(componentsVal / grandTotalVal) * 100}%`,
-                    background: '#c084fc',
+                    background: 'var(--accent)',
                     height: '100%',
                   }}
                 />
@@ -1461,9 +1472,9 @@ export const Dashboard = () => {
                             <span
                               className="status-badge"
                               style={{
-                                background: 'rgba(234, 179, 8, 0.25)',
-                                color: '#eab308',
-                                border: '1px solid rgba(234, 179, 8, 0.5)',
+                                background: '#9a5b13',
+                                color: '#ffffff',
+                                border: '1px solid rgba(255, 255, 255, 0.22)',
                               }}
                             >
                               NFA
@@ -1473,9 +1484,9 @@ export const Dashboard = () => {
                             <span
                               className="status-badge"
                               style={{
-                                background: 'rgba(168, 85, 247, 0.25)',
-                                color: '#c084fc',
-                                border: '1px solid rgba(168, 85, 247, 0.5)',
+                                background: '#334155',
+                                color: '#ffffff',
+                                border: '1px solid rgba(255, 255, 255, 0.22)',
                               }}
                             >
                               C&R

@@ -247,7 +247,11 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="modal-body">
+        <form
+          onSubmit={handleSave}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Barcode Scanner Tray */}
           <div className="form-section-card">
             <div className="form-section-header">
@@ -370,7 +374,7 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
                   value={storageLocationId}
                   onChange={(locId) => setStorageLocationId(locId)}
                   locations={locations}
-                  placeholder="Select Powder Magazine / Bench Shelf..."
+                  placeholder="Select Storage Location..."
                 />
               </div>
             </div>
@@ -392,7 +396,7 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
                 {formData.type === 'Bullet' && (
                   <div className="form-grid-2col">
                     <div className="form-group">
-                      <label>Bullet Construction</label>
+                      <label>Bullet Construction *</label>
                       <AutocompleteInput
                         required
                         name="bulletType"
@@ -704,6 +708,8 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
                 />
               </div>
             </div>
+          </div>
+
           </div>
 
           {/* Modal Footer */}

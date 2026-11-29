@@ -266,7 +266,11 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Segmented Ammo Type Selector */}
           {!editingAmmo && (
             <div className="form-section-card">
@@ -815,6 +819,8 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
                 placeholder="Lot numbers, chronometer velocity averages, extreme spread (ES)..."
               />
             </div>
+          </div>
+
           </div>
 
           {/* Modal Footer */}

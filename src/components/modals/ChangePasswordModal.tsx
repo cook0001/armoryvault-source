@@ -201,10 +201,12 @@ INSTRUCTIONS:
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: '#1e293b',
+          backgroundColor: 'var(--bg-surface)',
+          color: 'var(--text-primary)',
           borderRadius: '16px',
-          border: '1px solid #334155',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+          border: '1px solid var(--border-light)',
+          boxShadow: 'var(--shadow-lg)',
+          padding: 0,
           overflow: 'hidden',
         }}
       >
@@ -216,7 +218,7 @@ INSTRUCTIONS:
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'var(--bg-elevated, #181c22)',
+            background: 'var(--bg-secondary)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -225,20 +227,27 @@ INSTRUCTIONS:
                 width: '40px',
                 height: '40px',
                 borderRadius: '10px',
-                backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                backgroundColor: 'var(--accent-badge-bg)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
+                border: '1px solid var(--accent-badge-border)',
               }}
             >
-              <Key size={20} style={{ color: '#60a5fa' }} />
+              <Key size={20} style={{ color: 'var(--accent)' }} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.2rem', color: '#f8fafc', fontWeight: 600 }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: '1.2rem',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                }}
+              >
                 {newGeneratedCode ? 'New Recovery Key Generated' : 'Change Master Password'}
               </h2>
-              <p style={{ margin: '0.15rem 0 0', color: '#94a3b8', fontSize: '0.8rem' }}>
+              <p style={{ margin: '0.15rem 0 0', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                 {newGeneratedCode
                   ? 'Record your new emergency master key'
                   : 'Update your AES-256 vault encryption key phrase'}
@@ -252,7 +261,7 @@ INSTRUCTIONS:
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94a3b8',
+              color: 'var(--text-secondary)',
               fontSize: '1.5rem',
               cursor: 'pointer',
               lineHeight: 1,
@@ -269,8 +278,8 @@ INSTRUCTIONS:
             <div>
               <div
                 style={{
-                  backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                  border: '1px solid rgba(16, 185, 129, 0.4)',
+                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
                   borderRadius: '10px',
                   padding: '1rem',
                   marginBottom: '1.25rem',
@@ -281,12 +290,12 @@ INSTRUCTIONS:
               >
                 <CheckCircle2
                   size={22}
-                  style={{ color: '#34d399', flexShrink: 0, marginTop: '2px' }}
+                  style={{ color: 'var(--success)', flexShrink: 0, marginTop: '2px' }}
                 />
                 <div>
                   <strong
                     style={{
-                      color: '#6ee7b7',
+                      color: 'var(--success)',
                       display: 'block',
                       fontSize: '0.95rem',
                       marginBottom: '0.2rem',
@@ -294,7 +303,7 @@ INSTRUCTIONS:
                   >
                     Password Updated & Vault Re-Keyed!
                   </strong>
-                  <span style={{ color: '#a7f3d0', fontSize: '0.8rem', lineHeight: 1.4 }}>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: 1.4 }}>
                     Your password has been changed and a <strong>brand new Recovery Key</strong> was
                     issued. All previous recovery codes are permanently disabled.
                   </span>
@@ -303,8 +312,8 @@ INSTRUCTIONS:
 
               <div
                 style={{
-                  backgroundColor: '#090d16',
-                  border: '1px solid #334155',
+                  backgroundColor: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-light)',
                   borderRadius: '10px',
                   padding: '1.25rem',
                   marginBottom: '1.25rem',
@@ -322,7 +331,7 @@ INSTRUCTIONS:
                     style={{
                       fontSize: '0.8rem',
                       fontWeight: 600,
-                      color: '#fbbf24',
+                      color: 'var(--warning)',
                       textTransform: 'uppercase',
                       letterSpacing: '0.5px',
                       display: 'inline-flex',
@@ -330,7 +339,7 @@ INSTRUCTIONS:
                       gap: '5px',
                     }}
                   >
-                    <AlertTriangle size={13} color="#fbbf24" />
+                    <AlertTriangle size={13} color="var(--warning)" />
                     <span>Your New 64-Character Recovery Key</span>
                   </span>
                 </div>
@@ -339,12 +348,13 @@ INSTRUCTIONS:
                   style={{
                     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                     fontSize: '0.85rem',
-                    color: '#38bdf8',
-                    backgroundColor: '#030712',
+                    color: 'var(--accent)',
+                    backgroundColor: 'var(--bg-input)',
                     padding: '0.85rem 1rem',
                     borderRadius: '8px',
-                    border: '1px solid #1e293b',
+                    border: '1px solid var(--border-light)',
                     wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                     lineHeight: 1.6,
                     userSelect: 'all',
                     marginBottom: '1rem',
@@ -366,7 +376,7 @@ INSTRUCTIONS:
                       gap: '0.5rem',
                       padding: '0.65rem 1rem',
                       fontSize: '0.85rem',
-                      backgroundColor: copiedNew ? '#059669' : '#2563eb',
+                      backgroundColor: copiedNew ? 'var(--success)' : 'var(--accent)',
                     }}
                   >
                     {copiedNew ? <Check size={16} /> : <Copy size={16} />}
@@ -384,8 +394,8 @@ INSTRUCTIONS:
                       gap: '0.5rem',
                       padding: '0.65rem 1rem',
                       fontSize: '0.85rem',
-                      color: downloadedNew ? '#34d399' : '#e2e8f0',
-                      borderColor: downloadedNew ? '#059669' : '#475569',
+                      color: downloadedNew ? 'var(--success)' : 'var(--text-primary)',
+                      borderColor: downloadedNew ? 'var(--success)' : 'var(--border-light)',
                     }}
                   >
                     {downloadedNew ? <Check size={16} /> : <Download size={16} />}
@@ -419,11 +429,11 @@ INSTRUCTIONS:
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.6rem',
-                    color: '#fca5a5',
+                    color: 'var(--danger)',
                     fontSize: '0.85rem',
                   }}
                 >
-                  <AlertCircle size={18} style={{ flexShrink: 0, color: '#ef4444' }} />
+                  <AlertCircle size={18} style={{ flexShrink: 0, color: 'var(--danger)' }} />
                   <span>{error}</span>
                 </div>
               )}
@@ -439,11 +449,11 @@ INSTRUCTIONS:
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.6rem',
-                    color: '#6ee7b7',
+                    color: 'var(--success)',
                     fontSize: '0.85rem',
                   }}
                 >
-                  <CheckCircle2 size={18} style={{ flexShrink: 0, color: '#10b981' }} />
+                  <CheckCircle2 size={18} style={{ flexShrink: 0, color: 'var(--success)' }} />
                   <span>{success}</span>
                 </div>
               )}
@@ -456,7 +466,7 @@ INSTRUCTIONS:
                       display: 'block',
                       fontSize: '0.85rem',
                       fontWeight: 600,
-                      color: '#e2e8f0',
+                      color: 'var(--text-primary)',
                       marginBottom: '0.4rem',
                     }}
                   >
@@ -469,10 +479,10 @@ INSTRUCTIONS:
                       style={{
                         width: '100%',
                         padding: '0.65rem 2.5rem 0.65rem 0.85rem',
-                        backgroundColor: '#0f172a',
-                        border: '1px solid #334155',
+                        backgroundColor: 'var(--bg-input)',
+                        border: '1px solid var(--border-light)',
                         borderRadius: '8px',
-                        color: '#f8fafc',
+                        color: 'var(--text-primary)',
                         fontSize: '0.95rem',
                       }}
                       placeholder="Enter current password"
@@ -491,7 +501,7 @@ INSTRUCTIONS:
                         transform: 'translateY(-50%)',
                         background: 'transparent',
                         border: 'none',
-                        color: '#64748b',
+                        color: 'var(--text-muted)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -509,7 +519,7 @@ INSTRUCTIONS:
                       display: 'block',
                       fontSize: '0.85rem',
                       fontWeight: 600,
-                      color: '#e2e8f0',
+                      color: 'var(--text-primary)',
                       marginBottom: '0.4rem',
                     }}
                   >
@@ -522,10 +532,10 @@ INSTRUCTIONS:
                       style={{
                         width: '100%',
                         padding: '0.65rem 2.5rem 0.65rem 0.85rem',
-                        backgroundColor: '#0f172a',
-                        border: `1px solid ${newPassword.length > 0 ? (isLengthValid ? '#10b981' : '#f59e0b') : '#334155'}`,
+                        backgroundColor: 'var(--bg-input)',
+                        border: `1px solid ${newPassword.length > 0 ? (isLengthValid ? 'var(--success)' : 'var(--warning)') : 'var(--border-light)'}`,
                         borderRadius: '8px',
-                        color: '#f8fafc',
+                        color: 'var(--text-primary)',
                         fontSize: '0.95rem',
                       }}
                       placeholder="At least 8 characters"
@@ -543,7 +553,7 @@ INSTRUCTIONS:
                         transform: 'translateY(-50%)',
                         background: 'transparent',
                         border: 'none',
-                        color: '#64748b',
+                        color: 'var(--text-muted)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -559,7 +569,7 @@ INSTRUCTIONS:
                       gap: '0.4rem',
                       marginTop: '0.35rem',
                       fontSize: '0.75rem',
-                      color: isLengthValid ? '#10b981' : '#94a3b8',
+                      color: isLengthValid ? 'var(--success)' : 'var(--text-secondary)',
                     }}
                   >
                     {isLengthValid ? (
@@ -571,7 +581,7 @@ INSTRUCTIONS:
                           height: 14,
                           display: 'inline-block',
                           borderRadius: '50%',
-                          border: '1px solid #64748b',
+                          border: '1px solid var(--text-muted)',
                         }}
                       />
                     )}
@@ -586,7 +596,7 @@ INSTRUCTIONS:
                       display: 'block',
                       fontSize: '0.85rem',
                       fontWeight: 600,
-                      color: '#e2e8f0',
+                      color: 'var(--text-primary)',
                       marginBottom: '0.4rem',
                     }}
                   >
@@ -599,10 +609,10 @@ INSTRUCTIONS:
                       style={{
                         width: '100%',
                         padding: '0.65rem 2.5rem 0.65rem 0.85rem',
-                        backgroundColor: '#0f172a',
-                        border: `1px solid ${confirmPassword.length > 0 ? (isMatch ? '#10b981' : '#ef4444') : '#334155'}`,
+                        backgroundColor: 'var(--bg-input)',
+                        border: `1px solid ${confirmPassword.length > 0 ? (isMatch ? 'var(--success)' : 'var(--danger)') : 'var(--border-light)'}`,
                         borderRadius: '8px',
-                        color: '#f8fafc',
+                        color: 'var(--text-primary)',
                         fontSize: '0.95rem',
                       }}
                       placeholder="Re-enter new password"
@@ -620,7 +630,7 @@ INSTRUCTIONS:
                         transform: 'translateY(-50%)',
                         background: 'transparent',
                         border: 'none',
-                        color: '#64748b',
+                        color: 'var(--text-muted)',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -637,7 +647,7 @@ INSTRUCTIONS:
                         gap: '0.4rem',
                         marginTop: '0.35rem',
                         fontSize: '0.75rem',
-                        color: isMatch ? '#10b981' : '#ef4444',
+                        color: isMatch ? 'var(--success)' : 'var(--danger)',
                       }}
                     >
                       {isMatch ? <Check size={14} /> : <AlertCircle size={14} />}
@@ -649,8 +659,8 @@ INSTRUCTIONS:
                 {/* Regenerate Recovery Key Checkbox */}
                 <div
                   style={{
-                    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-                    border: '1px solid #334155',
+                    backgroundColor: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-light)',
                     borderRadius: '8px',
                     padding: '0.85rem',
                     marginBottom: '1.5rem',
@@ -672,18 +682,18 @@ INSTRUCTIONS:
                         marginTop: '3px',
                         width: '1rem',
                         height: '1rem',
-                        accentColor: '#3b82f6',
+                        accentColor: 'var(--accent)',
                         cursor: 'pointer',
                       }}
                     />
                     <div>
-                      <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#f8fafc' }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                         Also generate a new Recovery Key (Re-keys vault)
                       </div>
                       <div
                         style={{
                           fontSize: '0.75rem',
-                          color: '#94a3b8',
+                          color: 'var(--text-secondary)',
                           marginTop: '0.15rem',
                           lineHeight: 1.3,
                         }}
@@ -711,12 +721,6 @@ INSTRUCTIONS:
                     disabled={loading}
                     style={{
                       padding: '0.65rem 1.25rem',
-                      borderRadius: '8px',
-                      border: '1px solid #475569',
-                      backgroundColor: 'transparent',
-                      color: '#cbd5e1',
-                      cursor: 'pointer',
-                      fontWeight: 600,
                       fontSize: '0.9rem',
                     }}
                   >
@@ -728,12 +732,6 @@ INSTRUCTIONS:
                     disabled={!canSubmit}
                     style={{
                       padding: '0.65rem 1.5rem',
-                      borderRadius: '8px',
-                      backgroundColor: canSubmit ? '#3b82f6' : '#1e3a8a',
-                      color: '#fff',
-                      border: 'none',
-                      cursor: canSubmit ? 'pointer' : 'not-allowed',
-                      fontWeight: 600,
                       fontSize: '0.9rem',
                       display: 'flex',
                       alignItems: 'center',
@@ -753,8 +751,8 @@ INSTRUCTIONS:
               {/* Current Recovery Key Reference */}
               <div
                 style={{
-                  backgroundColor: 'rgba(15, 23, 42, 0.6)',
-                  border: '1px solid #334155',
+                  backgroundColor: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-light)',
                   borderRadius: '10px',
                   padding: '0.85rem 1rem',
                   marginTop: '0.5rem',
@@ -764,8 +762,8 @@ INSTRUCTIONS:
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <ShieldAlert size={16} style={{ color: '#f59e0b' }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#e2e8f0' }}>
+                    <ShieldAlert size={16} style={{ color: 'var(--warning)' }} />
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                       Current Recovery Code
                     </span>
                   </div>
@@ -775,7 +773,7 @@ INSTRUCTIONS:
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: '#60a5fa',
+                      color: 'var(--accent)',
                       fontSize: '0.75rem',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -791,17 +789,18 @@ INSTRUCTIONS:
                     style={{
                       marginTop: '0.6rem',
                       padding: '0.6rem 0.75rem',
-                      backgroundColor: '#090d16',
+                      backgroundColor: 'var(--bg-input)',
                       borderRadius: '6px',
-                      border: '1px solid #1e293b',
+                      border: '1px solid var(--border-light)',
                     }}
                   >
                     <div
                       style={{
                         fontFamily: 'monospace',
                         fontSize: '0.75rem',
-                        color: '#34d399',
+                        color: 'var(--success)',
                         wordBreak: 'break-all',
+                        overflowWrap: 'anywhere',
                         userSelect: 'all',
                         marginBottom: '0.4rem',
                       }}
@@ -816,9 +815,9 @@ INSTRUCTIONS:
                         alignItems: 'center',
                         gap: '0.4rem',
                         padding: '0.25rem 0.6rem',
-                        backgroundColor: copiedRecovery ? '#065f46' : 'rgba(255, 255, 255, 0.08)',
-                        color: copiedRecovery ? '#34d399' : '#e2e8f0',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        backgroundColor: copiedRecovery ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-secondary)',
+                        color: copiedRecovery ? 'var(--success)' : 'var(--text-primary)',
+                        border: '1px solid var(--border-light)',
                         borderRadius: '4px',
                         fontSize: '0.7rem',
                         cursor: 'pointer',

@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ThresholdSettingsModalProps {
@@ -17,6 +17,18 @@ export const ThresholdSettingsModal: React.FC<ThresholdSettingsModalProps> = ({
   dueSoonDays,
   onSave,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return createPortal(

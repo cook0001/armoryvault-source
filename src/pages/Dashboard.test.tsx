@@ -48,4 +48,47 @@ describe('Dashboard Component', () => {
       expect(screen.getByText('Valuations Visible')).toBeDefined();
     });
   });
+
+  test('does not tag modern NRA-graded firearms as C&R, but tags explicit C&R firearm types', async () => {
+    window.api.getFirearms = async () => [
+      {
+        id: 10,
+        make: 'Ruger',
+        model: 'Super Blackhawk',
+        serial_number: '88-12345',
+        caliber: '.44 Magnum',
+        firearm_type: 'Revolver',
+        condition: 'NRA Excellent (98-100%)',
+        is_sold: false,
+      } as any,
+      {
+        id: 11,
+        make: 'Springfield',
+        model: 'M1 Garand',
+        serial_number: '1234567',
+        caliber: '.30-06 Springfield',
+        firearm_type: 'Curio & Relic (C&R) Rifle',
+        condition: 'CMP Service Grade',
+        is_sold: false,
+      } as any,
+    ];
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Super Blackhawk')).toBeDefined();
+      expect(screen.getByText('M1 Garand')).toBeDefined();
+    });
+
+    // Exactly one C&R card badge (on M1 Garand, NOT on Ruger Super Blackhawk)
+    const crBadges = document.querySelectorAll('.status-badge');
+    const crTexts = Array.from(crBadges)
+      .map((el) => el.textContent?.trim())
+      .filter((t) => t === 'C&R');
+    expect(crTexts).toHaveLength(1);
+  });
 });

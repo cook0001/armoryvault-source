@@ -416,6 +416,7 @@ export const MaintenanceDashboard: React.FC = () => {
           type: firearm.firearm_type || 'Firearm',
           location: (firearm as any).location || 'Vault',
           condition: firearm.condition,
+          image_path: firearm.image_path || firearm.photos?.[0] || '',
         },
         service_item: {
           task_name:
@@ -709,9 +710,10 @@ export const MaintenanceDashboard: React.FC = () => {
       <div
         className="grid"
         style={{
+          display: 'grid',
           gridTemplateColumns: showCosts
-            ? 'repeat(auto-fit, minmax(200px, 1fr))'
-            : 'repeat(auto-fit, minmax(220px, 1fr))',
+            ? 'repeat(auto-fit, minmax(180px, 1fr))'
+            : 'repeat(auto-fit, minmax(210px, 1fr))',
           gap: '1rem',
           marginBottom: '1.5rem',
         }}
@@ -722,7 +724,7 @@ export const MaintenanceDashboard: React.FC = () => {
           style={{
             padding: '1rem 1.25rem',
             border: '1px solid var(--border-light)',
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'var(--bg-surface)',
           }}
         >
           <div
@@ -738,7 +740,7 @@ export const MaintenanceDashboard: React.FC = () => {
             }}
           >
             <span>Armory Monitored</span>
-            <Shield size={16} color="#60a5fa" />
+            <Shield size={16} color="var(--accent)" />
           </div>
           <div
             style={{
@@ -772,7 +774,7 @@ export const MaintenanceDashboard: React.FC = () => {
               overdueCount > 0
                 ? '1px solid rgba(239, 68, 68, 0.4)'
                 : '1px solid var(--border-light)',
-            background: overdueCount > 0 ? 'rgba(239, 68, 68, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+            background: overdueCount > 0 ? 'rgba(239, 68, 68, 0.06)' : 'var(--bg-surface)',
           }}
         >
           <div
@@ -780,7 +782,7 @@ export const MaintenanceDashboard: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              color: overdueCount > 0 ? '#f87171' : 'var(--text-secondary)',
+              color: overdueCount > 0 ? 'var(--danger)' : 'var(--text-secondary)',
               fontSize: '0.8rem',
               fontWeight: 500,
               textTransform: 'uppercase',
@@ -788,14 +790,14 @@ export const MaintenanceDashboard: React.FC = () => {
             }}
           >
             <span>Service Overdue</span>
-            <AlertTriangle size={16} color={overdueCount > 0 ? '#ef4444' : '#64748b'} />
+            <AlertTriangle size={16} color={overdueCount > 0 ? 'var(--danger)' : 'var(--text-muted)'} />
           </div>
           <div
             style={{
               fontSize: '1.75rem',
               fontWeight: 700,
               marginTop: '0.4rem',
-              color: overdueCount > 0 ? '#ef4444' : 'var(--text-primary)',
+              color: overdueCount > 0 ? 'var(--danger)' : 'var(--text-primary)',
             }}
           >
             {overdueCount}
@@ -803,7 +805,7 @@ export const MaintenanceDashboard: React.FC = () => {
           <div
             style={{
               fontSize: '0.75rem',
-              color: overdueCount > 0 ? '#fca5a5' : 'var(--text-secondary)',
+              color: overdueCount > 0 ? 'var(--danger)' : 'var(--text-secondary)',
               marginTop: '0.2rem',
             }}
           >
@@ -820,7 +822,7 @@ export const MaintenanceDashboard: React.FC = () => {
               dueSoonCount > 0
                 ? '1px solid rgba(245, 158, 11, 0.4)'
                 : '1px solid var(--border-light)',
-            background: dueSoonCount > 0 ? 'rgba(245, 158, 11, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+            background: dueSoonCount > 0 ? 'rgba(245, 158, 11, 0.06)' : 'var(--bg-surface)',
           }}
         >
           <div
@@ -828,7 +830,7 @@ export const MaintenanceDashboard: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              color: dueSoonCount > 0 ? '#fbbf24' : 'var(--text-secondary)',
+              color: dueSoonCount > 0 ? 'var(--warning)' : 'var(--text-secondary)',
               fontSize: '0.8rem',
               fontWeight: 500,
               textTransform: 'uppercase',
@@ -836,14 +838,14 @@ export const MaintenanceDashboard: React.FC = () => {
             }}
           >
             <span>Due Soon</span>
-            <Clock size={16} color={dueSoonCount > 0 ? '#f59e0b' : '#64748b'} />
+            <Clock size={16} color={dueSoonCount > 0 ? 'var(--warning)' : 'var(--text-muted)'} />
           </div>
           <div
             style={{
               fontSize: '1.75rem',
               fontWeight: 700,
               marginTop: '0.4rem',
-              color: dueSoonCount > 0 ? '#f59e0b' : 'var(--text-primary)',
+              color: dueSoonCount > 0 ? 'var(--warning)' : 'var(--text-primary)',
             }}
           >
             {dueSoonCount}
@@ -851,7 +853,7 @@ export const MaintenanceDashboard: React.FC = () => {
           <div
             style={{
               fontSize: '0.75rem',
-              color: dueSoonCount > 0 ? '#fde68a' : 'var(--text-secondary)',
+              color: dueSoonCount > 0 ? 'var(--warning)' : 'var(--text-secondary)',
               marginTop: '0.2rem',
             }}
           >
@@ -867,7 +869,7 @@ export const MaintenanceDashboard: React.FC = () => {
           style={{
             padding: '1rem 1.25rem',
             border: '1px solid var(--border-light)',
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'var(--bg-surface)',
           }}
         >
           <div
@@ -875,7 +877,7 @@ export const MaintenanceDashboard: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              color: '#34d399',
+              color: 'var(--success)',
               fontSize: '0.8rem',
               fontWeight: 500,
               textTransform: 'uppercase',
@@ -883,14 +885,14 @@ export const MaintenanceDashboard: React.FC = () => {
             }}
           >
             <span>Good Standing</span>
-            <CheckCircle2 size={16} color="#10b981" />
+            <CheckCircle2 size={16} color="var(--success)" />
           </div>
           <div
             style={{
               fontSize: '1.75rem',
               fontWeight: 700,
               marginTop: '0.4rem',
-              color: '#10b981',
+              color: 'var(--success)',
             }}
           >
             {goodStandingCount}
@@ -912,8 +914,8 @@ export const MaintenanceDashboard: React.FC = () => {
             className="card"
             style={{
               padding: '1rem 1.25rem',
-              border: '1px solid rgba(16, 185, 129, 0.25)',
-              background: 'rgba(16, 185, 129, 0.04)',
+              border: '1px solid var(--border-light)',
+              background: 'var(--bg-surface)',
             }}
           >
             <div
@@ -921,7 +923,7 @@ export const MaintenanceDashboard: React.FC = () => {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                color: '#34d399',
+                color: 'var(--success)',
                 fontSize: '0.8rem',
                 fontWeight: 500,
                 textTransform: 'uppercase',
@@ -929,14 +931,14 @@ export const MaintenanceDashboard: React.FC = () => {
               }}
             >
               <span>Armory Investment</span>
-              <DollarSign size={16} color="#10b981" />
+              <DollarSign size={16} color="var(--success)" />
             </div>
             <div
               style={{
                 fontSize: '1.75rem',
                 fontWeight: 700,
                 marginTop: '0.4rem',
-                color: '#34d399',
+                color: 'var(--success)',
               }}
             >
               {formatCurrency(totalMaintenanceCost)}
@@ -957,10 +959,10 @@ export const MaintenanceDashboard: React.FC = () => {
       <div
         style={{
           display: 'flex',
-          gap: '0.5rem',
+          flexWrap: 'wrap',
+          gap: '0.35rem',
           borderBottom: '1px solid var(--border-light)',
           marginBottom: '1.5rem',
-          overflowX: 'auto',
           paddingBottom: '0.2rem',
         }}
       >
@@ -968,21 +970,22 @@ export const MaintenanceDashboard: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('service_board')}
           style={{
-            padding: '0.65rem 1.25rem',
+            padding: '0.6rem 0.95rem',
+            fontSize: '0.86rem',
             background: 'none',
             border: 'none',
             borderBottom:
-              activeTab === 'service_board' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'service_board' ? '#3b82f6' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'service_board' ? 600 : 400,
+              activeTab === 'service_board' ? '2px solid var(--accent)' : '2px solid transparent',
+            color: activeTab === 'service_board' ? 'var(--accent)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'service_board' ? 600 : 500,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.5rem',
+            gap: '0.45rem',
             whiteSpace: 'nowrap',
           }}
         >
-          <Gauge size={16} />
+          <Gauge size={15} />
           <span>Service Board</span>
           {overdueCount > 0 && (
             <span
@@ -990,8 +993,8 @@ export const MaintenanceDashboard: React.FC = () => {
                 padding: '0.1rem 0.45rem',
                 borderRadius: '10px',
                 fontSize: '0.7rem',
-                backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                color: '#ef4444',
+                backgroundColor: 'rgba(239, 68, 68, 0.16)',
+                color: 'var(--danger)',
                 fontWeight: 700,
               }}
             >
@@ -1004,21 +1007,22 @@ export const MaintenanceDashboard: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('armory_schedule')}
           style={{
-            padding: '0.65rem 1.25rem',
+            padding: '0.6rem 0.95rem',
+            fontSize: '0.86rem',
             background: 'none',
             border: 'none',
             borderBottom:
-              activeTab === 'armory_schedule' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'armory_schedule' ? '#3b82f6' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'armory_schedule' ? 600 : 400,
+              activeTab === 'armory_schedule' ? '2px solid var(--accent)' : '2px solid transparent',
+            color: activeTab === 'armory_schedule' ? 'var(--accent)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'armory_schedule' ? 600 : 500,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.5rem',
+            gap: '0.45rem',
             whiteSpace: 'nowrap',
           }}
         >
-          <Layers size={16} />
+          <Layers size={15} />
           <span>Master Armory Schedule</span>
         </button>
 
@@ -1026,28 +1030,30 @@ export const MaintenanceDashboard: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('history_ledger')}
           style={{
-            padding: '0.65rem 1.25rem',
+            padding: '0.6rem 0.95rem',
+            fontSize: '0.86rem',
             background: 'none',
             border: 'none',
             borderBottom:
-              activeTab === 'history_ledger' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'history_ledger' ? '#3b82f6' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'history_ledger' ? 600 : 400,
+              activeTab === 'history_ledger' ? '2px solid var(--accent)' : '2px solid transparent',
+            color: activeTab === 'history_ledger' ? 'var(--accent)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'history_ledger' ? 600 : 500,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.5rem',
+            gap: '0.45rem',
             whiteSpace: 'nowrap',
           }}
         >
-          <History size={16} />
+          <History size={15} />
           <span>Parts & Service Ledger</span>
           <span
             style={{
               padding: '0.1rem 0.45rem',
               borderRadius: '10px',
               fontSize: '0.7rem',
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--border-subtle)',
               color: 'var(--text-secondary)',
             }}
           >
@@ -1059,21 +1065,22 @@ export const MaintenanceDashboard: React.FC = () => {
           type="button"
           onClick={() => setActiveTab('torque_registry')}
           style={{
-            padding: '0.65rem 1.25rem',
+            padding: '0.6rem 0.95rem',
+            fontSize: '0.86rem',
             background: 'none',
             border: 'none',
             borderBottom:
-              activeTab === 'torque_registry' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: activeTab === 'torque_registry' ? '#3b82f6' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'torque_registry' ? 600 : 400,
+              activeTab === 'torque_registry' ? '2px solid var(--accent)' : '2px solid transparent',
+            color: activeTab === 'torque_registry' ? 'var(--accent)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'torque_registry' ? 600 : 500,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.5rem',
+            gap: '0.45rem',
             whiteSpace: 'nowrap',
           }}
         >
-          <Crosshair size={16} />
+          <Crosshair size={15} />
           <span>Optic Torque & Zero Registry</span>
         </button>
       </div>

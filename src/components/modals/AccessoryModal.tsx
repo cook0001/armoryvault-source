@@ -344,7 +344,11 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="modal-body">
+        <form
+          onSubmit={handleSave}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Universal Barcode Scanner Tray (Add mode) */}
           {!editingId && (
             <div className="form-section-card">
@@ -843,6 +847,8 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
           </div>
 
           {/* Modal Footer Actions */}

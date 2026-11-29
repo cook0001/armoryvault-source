@@ -1238,7 +1238,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                       NFA Item Classification
                     </div>
-                    <strong style={{ fontSize: '0.85rem', color: '#f8fafc' }}>
+                    <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
                       {accessory.nfa_type || 'Suppressor'}
                     </strong>
                   </div>
@@ -1246,7 +1246,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                       Registration Type
                     </div>
-                    <strong style={{ fontSize: '0.85rem', color: '#f8fafc' }}>
+                    <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
                       {accessory.registration_type || 'Trust'}
                     </strong>
                   </div>

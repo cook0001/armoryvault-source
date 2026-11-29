@@ -1,5 +1,11 @@
-use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str};
+use crate::commands::AppState;
+use crate::storage::MediaManager;
+use image::codecs::jpeg::JpegEncoder;
+use image::{GenericImageView, Rgb, RgbImage};
+use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use serde_json::Value;
+use std::path::Path;
+use tauri::State;
 
 const PAGE_W: f32 = 612.0; // US Letter width in points (8.5 in)
 const PAGE_H: f32 = 792.0; // US Letter height in points (11 in)
@@ -171,12 +177,43 @@ fn format_money(amount: f64) -> String {
     }
 }
 
+struct PdfImageData {
+    name: String,
+    jpeg_bytes: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
+fn prepare_pdf_jpeg(raw_bytes: &[u8], max_w: u32, max_h: u32) -> Option<(Vec<u8>, u32, u32)> {
+    let decoded = image::load_from_memory(raw_bytes).ok()?;
+    let resized = decoded.thumbnail(max_w.max(16), max_h.max(16));
+    let (w, h) = resized.dimensions();
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let rgba = resized.to_rgba8();
+    let mut rgb = RgbImage::new(w, h);
+    for (x, y, px) in rgba.enumerate_pixels() {
+        let a = px[3] as f32 / 255.0;
+        let inv = 1.0 - a;
+        let r = (px[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let g = (px[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        let b = (px[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
+        rgb.put_pixel(x, y, Rgb([r, g, b]));
+    }
+    let mut out = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut out, 86);
+    encoder.encode_image(&rgb).ok()?;
+    Some((out, w, h))
+}
+
 struct PdfBuilder {
     pages: Vec<Content>,
     current: Content,
     cursor_y: f32,
     footer_left: String,
     footer_right: String,
+    images: Vec<PdfImageData>,
 }
 
 impl PdfBuilder {
@@ -187,6 +224,137 @@ impl PdfBuilder {
             cursor_y: PAGE_H - MARGIN_TOP,
             footer_left: sanitize_pdf_text(&footer_left.into()),
             footer_right: sanitize_pdf_text(&footer_right.into()),
+            images: Vec::new(),
+        }
+    }
+
+    fn draw_image_in_box(
+        &mut self,
+        raw_bytes: &[u8],
+        box_x: f32,
+        box_y: f32,
+        box_w: f32,
+        box_h: f32,
+        max_px: u32,
+    ) -> bool {
+        let Some((jpeg_bytes, img_w, img_h)) = prepare_pdf_jpeg(raw_bytes, max_px, max_px) else {
+            return false;
+        };
+        let img_idx = self.images.len() + 1;
+        let name = format!("Im{}", img_idx);
+        self.images.push(PdfImageData {
+            name: name.clone(),
+            jpeg_bytes,
+            width: img_w,
+            height: img_h,
+        });
+
+        let pad = 4.0;
+        let avail_w = (box_w - pad * 2.0).max(8.0);
+        let avail_h = (box_h - pad * 2.0).max(8.0);
+        let scale = (avail_w / img_w as f32).min(avail_h / img_h as f32);
+        let draw_w = img_w as f32 * scale;
+        let draw_h = img_h as f32 * scale;
+        let draw_x = box_x + (box_w - draw_w) * 0.5;
+        let draw_y = box_y + (box_h - draw_h) * 0.5;
+
+        self.draw_stroked_rect(
+            Rect::new(box_x, box_y, box_x + box_w, box_y + box_h),
+            0.5,
+            Some((0.98, 0.99, 1.0)),
+            RULE_GRAY,
+        );
+
+        self.current.save_state();
+        self.current
+            .transform([draw_w, 0.0, 0.0, draw_h, draw_x, draw_y]);
+        self.current.x_object(Name(name.as_bytes()));
+        self.current.restore_state();
+        true
+    }
+
+    fn add_photo_banner(&mut self, raw_bytes: &[u8], caption: &str) {
+        let banner_h = 138.0;
+        self.ensure_space(banner_h + 10.0);
+        let box_y = self.cursor_y - banner_h;
+        if self.draw_image_in_box(raw_bytes, MARGIN_X, box_y + 14.0, CONTENT_W, banner_h - 14.0, 960) {
+            self.draw_text(
+                MARGIN_X + 2.0,
+                box_y + 3.0,
+                caption,
+                7.5,
+                FontStyle::Regular,
+                TEXT_MUTED,
+            );
+            self.cursor_y = box_y - 8.0;
+        }
+    }
+
+    fn add_photo_grid(&mut self, cards: &[(String, String, String, Vec<u8>)]) {
+        if cards.is_empty() {
+            return;
+        }
+        let gap = 12.0;
+        let card_w = (CONTENT_W - gap) * 0.5;
+        let img_h = 112.0;
+        let meta_h = 44.0;
+        let card_h = img_h + meta_h;
+
+        for pair in cards.chunks(2) {
+            self.ensure_space(card_h + 10.0);
+            let top_y = self.cursor_y;
+            let bottom_y = top_y - card_h;
+
+            for (col, (title, subtitle, meta, bytes)) in pair.iter().enumerate() {
+                let x = MARGIN_X + col as f32 * (card_w + gap);
+                self.draw_stroked_rect(
+                    Rect::new(x, bottom_y, x + card_w, top_y),
+                    0.5,
+                    Some((1.0, 1.0, 1.0)),
+                    RULE_GRAY,
+                );
+                let _ = self.draw_image_in_box(
+                    bytes,
+                    x + 6.0,
+                    bottom_y + meta_h + 4.0,
+                    card_w - 12.0,
+                    img_h - 10.0,
+                    720,
+                );
+
+                let title_lines = wrap_text(title, card_w - 14.0, 8.8, FontStyle::Bold);
+                let display_title = title_lines.first().map(|s| s.as_str()).unwrap_or("");
+                self.draw_text(
+                    x + 7.0,
+                    bottom_y + meta_h - 10.0,
+                    display_title,
+                    8.8,
+                    FontStyle::Bold,
+                    TEXT_DARK,
+                );
+                let sub_lines = wrap_text(subtitle, card_w - 14.0, 7.6, FontStyle::Regular);
+                let display_sub = sub_lines.first().map(|s| s.as_str()).unwrap_or("");
+                self.draw_text(
+                    x + 7.0,
+                    bottom_y + meta_h - 22.0,
+                    display_sub,
+                    7.6,
+                    FontStyle::Regular,
+                    TEXT_MUTED,
+                );
+                let meta_lines = wrap_text(meta, card_w - 14.0, 7.4, FontStyle::Mono);
+                let display_meta = meta_lines.first().map(|s| s.as_str()).unwrap_or("");
+                self.draw_text(
+                    x + 7.0,
+                    bottom_y + 8.0,
+                    display_meta,
+                    7.4,
+                    FontStyle::Mono,
+                    ACCENT_RGB,
+                );
+            }
+
+            self.cursor_y = bottom_y - 10.0;
         }
     }
 
@@ -264,22 +432,29 @@ impl PdfBuilder {
     }
 
     fn add_document_header(&mut self, title: &str, subtitle: &str, right_meta: &str) {
-        self.ensure_space(54.0);
+        self.ensure_space(56.0);
         // Subtle top accent bar
         self.draw_filled_rect(MARGIN_X, self.cursor_y - 4.0, CONTENT_W, 4.0, ACCENT_RGB);
         self.cursor_y -= 22.0;
 
-        self.draw_text(MARGIN_X, self.cursor_y, title, 15.0, FontStyle::Bold, TEXT_DARK);
-        if !right_meta.is_empty() {
-            let clean_meta = sanitize_pdf_text(right_meta);
-            // Standard 14 Courier has an exact fixed advance of 600/1000 em per glyph.
-            let approx_w = clean_meta.len() as f32 * 8.5 * 0.60;
-            let rx = (PAGE_W - MARGIN_X - approx_w).max(MARGIN_X + 260.0);
+        let clean_title = sanitize_pdf_text(title);
+        let clean_meta = sanitize_pdf_text(right_meta);
+        let title_approx_w = clean_title.len() as f32 * 14.5 * FontStyle::Bold.avg_char_width_ratio();
+        let meta_approx_w = clean_meta.len() as f32 * 8.5 * FontStyle::Mono.avg_char_width_ratio();
+        let meta_on_title_row = !clean_meta.is_empty() && (title_approx_w + meta_approx_w + 18.0 <= CONTENT_W);
+
+        self.draw_text(MARGIN_X, self.cursor_y, &clean_title, 14.5, FontStyle::Bold, TEXT_DARK);
+        if meta_on_title_row {
+            let rx = (PAGE_W - MARGIN_X - meta_approx_w).max(MARGIN_X + 260.0);
             self.draw_text(rx, self.cursor_y + 2.0, &clean_meta, 8.5, FontStyle::Mono, TEXT_MUTED);
         }
         self.cursor_y -= 14.0;
 
         self.draw_text(MARGIN_X, self.cursor_y, subtitle, 8.5, FontStyle::Regular, TEXT_MUTED);
+        if !clean_meta.is_empty() && !meta_on_title_row {
+            let rx = (PAGE_W - MARGIN_X - meta_approx_w).max(MARGIN_X + 240.0);
+            self.draw_text(rx, self.cursor_y, &clean_meta, 8.2, FontStyle::Mono, TEXT_MUTED);
+        }
         self.cursor_y -= 8.0;
 
         self.draw_line(
@@ -293,8 +468,8 @@ impl PdfBuilder {
         self.cursor_y -= 14.0;
     }
 
-    fn add_section_heading(&mut self, title: &str) {
-        self.ensure_space(28.0);
+    fn add_section_heading_min_body(&mut self, title: &str, min_following_h: f32) {
+        self.ensure_space(28.0 + min_following_h);
         self.draw_filled_rect(MARGIN_X, self.cursor_y - 16.0, CONTENT_W, 18.0, FILL_LIGHT);
         self.draw_filled_rect(MARGIN_X, self.cursor_y - 16.0, 3.0, 18.0, ACCENT_RGB);
         self.draw_text(
@@ -306,6 +481,10 @@ impl PdfBuilder {
             TEXT_DARK,
         );
         self.cursor_y -= 24.0;
+    }
+
+    fn add_section_heading(&mut self, title: &str) {
+        self.add_section_heading_min_body(title, 36.0);
     }
 
     fn add_kv_grid(&mut self, pairs: &[(&str, String)], cols: usize) {
@@ -503,6 +682,14 @@ impl PdfBuilder {
             pairs.push((pid, cid));
         }
 
+        // Pre-allocate object IDs for embedded JPEG image XObjects.
+        let mut image_refs: Vec<(String, Ref)> = Vec::with_capacity(self.images.len());
+        for img in &self.images {
+            let iref = Ref::new(next_id);
+            next_id += 1;
+            image_refs.push((img.name.clone(), iref));
+        }
+
         pdf.catalog(catalog_id).pages(page_tree_id);
         pdf.pages(page_tree_id)
             .kids(page_ids.iter().copied())
@@ -512,6 +699,16 @@ impl PdfBuilder {
         pdf.type1_font(font_bold_id)
             .base_font(Name(b"Helvetica-Bold"));
         pdf.type1_font(font_mono_id).base_font(Name(b"Courier"));
+
+        for (img, (_, iref)) in self.images.iter().zip(image_refs.iter()) {
+            let mut xobj = pdf.image_xobject(*iref, &img.jpeg_bytes);
+            xobj.width(img.width as i32);
+            xobj.height(img.height as i32);
+            xobj.color_space().device_rgb();
+            xobj.bits_per_component(8);
+            xobj.filter(Filter::DctDecode);
+            xobj.finish();
+        }
 
         for (idx, ((page_id, content_id), mut content)) in
             pairs.into_iter().zip(self.pages).enumerate()
@@ -552,6 +749,13 @@ impl PdfBuilder {
             fonts.pair(FONT_BOLD, font_bold_id);
             fonts.pair(FONT_MONO, font_mono_id);
             fonts.finish();
+            if !image_refs.is_empty() {
+                let mut xobjs = resources.x_objects();
+                for (name, iref) in &image_refs {
+                    xobjs.pair(Name(name.as_bytes()), *iref);
+                }
+                xobjs.finish();
+            }
             resources.finish();
             page.finish();
 
@@ -562,7 +766,52 @@ impl PdfBuilder {
     }
 }
 
+fn first_image_path(val: &Value) -> Option<String> {
+    for key in ["image_path", "photo"] {
+        let p = str_field(val, key, "");
+        if !p.is_empty() {
+            return Some(p);
+        }
+    }
+    if let Some(arr) = val.get("photos").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn load_vault_image(state: &AppState, raw_path: &str) -> Option<Vec<u8>> {
+    let cleaned = raw_path
+        .trim()
+        .trim_start_matches("local-file://localhost")
+        .trim_start_matches("local-file://")
+        .trim_start_matches("file://");
+    if cleaned.is_empty() {
+        return None;
+    }
+    let vault = state.vault.lock().ok()?;
+    if vault.is_locked() {
+        return None;
+    }
+    MediaManager::read_media_bytes(&vault, Path::new(cleaned))
+        .ok()
+        .map(|(bytes, _)| bytes)
+}
+
 pub fn render_work_order_pdf(data: &Value) -> Vec<u8> {
+    render_work_order_pdf_with_loader(data, |_| None)
+}
+
+pub fn render_work_order_pdf_with_loader<F>(data: &Value, load_image: F) -> Vec<u8>
+where
+    F: Fn(&str) -> Option<Vec<u8>>,
+{
     let wo_num = str_field(
         data,
         "work_order_number",
@@ -608,6 +857,18 @@ pub fn render_work_order_pdf(data: &Value) -> Vec<u8> {
         ],
         4,
     );
+
+    if let Some(img_path) = first_image_path(&firearm) {
+        if let Some(bytes) = load_image(&img_path) {
+            let caption = format!(
+                "Asset Photo: {} {} ({})",
+                str_field(&firearm, "make", ""),
+                str_field(&firearm, "model", ""),
+                mask_serial(&str_field(&firearm, "serial_number", ""), mask)
+            );
+            doc.add_photo_banner(&bytes, caption.trim());
+        }
+    }
 
     doc.add_section_heading("SERVICE PERFORMED");
     doc.add_kv_grid(
@@ -694,6 +955,13 @@ pub fn render_work_order_pdf(data: &Value) -> Vec<u8> {
 }
 
 pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
+    render_armory_binder_pdf_with_loader(data, |_| None)
+}
+
+pub fn render_armory_binder_pdf_with_loader<F>(data: &Value, load_image: F) -> Vec<u8>
+where
+    F: Fn(&str) -> Option<Vec<u8>>,
+{
     let date = str_field(data, "date", &chrono::Utc::now().format("%Y-%m-%d").to_string());
     let owner = str_field(data, "owner_name", "ArmoryVault Holder");
     let mask = data.get("maskSerials").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -725,6 +993,34 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
             v
         } else {
             num_field(a, "purchase_price")
+        }
+    };
+
+    let acc_display_name = |a: &Value| -> String {
+        let direct = str_field(a, "name", "");
+        if !direct.is_empty() {
+            return direct;
+        }
+        let combined = format!(
+            "{} {}",
+            str_field(a, "manufacturer", ""),
+            str_field(a, "model", "")
+        )
+        .trim()
+        .to_string();
+        if !combined.is_empty() {
+            combined
+        } else {
+            "Accessory".to_string()
+        }
+    };
+
+    let acc_serial = |a: &Value| -> String {
+        let s = str_field(a, "serial_number", "");
+        if !s.is_empty() {
+            s
+        } else {
+            str_field(a, "serialNumber", "")
         }
     };
 
@@ -808,12 +1104,7 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
     let firearm_rows: Vec<Vec<String>> = firearms
         .iter()
         .map(|f| {
-            let price = str_field(f, "purchase_price", "0.00");
-            let price_fmt = if price.starts_with('$') {
-                price
-            } else {
-                format!("${}", price)
-            };
+            let price_fmt = format_money(num_field(f, "purchase_price"));
             vec![
                 format!(
                     "{} {}",
@@ -852,9 +1143,9 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
                     }
                 };
                 vec![
-                    str_field(a, "name", "Accessory"),
+                    acc_display_name(a),
                     category,
-                    mask_serial(&str_field(a, "serial_number", ""), mask),
+                    mask_serial(&acc_serial(a), mask),
                     format!("{}", qty as u64),
                     format_money(unit * qty),
                 ]
@@ -886,7 +1177,27 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
                     if !b.is_empty() {
                         b
                     } else {
-                        str_field(a, "bullet_type", "")
+                        let b2 = str_field(a, "bullet_type", "");
+                        if !b2.is_empty() {
+                            b2
+                        } else {
+                            str_field(a, "projectile", "")
+                        }
+                    }
+                };
+                let brand = {
+                    let b = str_field(a, "brand", "");
+                    if !b.is_empty() {
+                        b
+                    } else {
+                        let m = str_field(a, "manufacturer", "");
+                        if !m.is_empty() {
+                            m
+                        } else if str_field(a, "type", "").eq_ignore_ascii_case("handload") {
+                            "Custom Handload".to_string()
+                        } else {
+                            "Factory".to_string()
+                        }
                     }
                 };
                 let load_desc = match (grain.is_empty(), bullet.is_empty()) {
@@ -897,7 +1208,7 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
                 };
                 vec![
                     str_field(a, "caliber", "N/A"),
-                    str_field(a, "brand", "N/A"),
+                    brand,
                     load_desc,
                     format!("{}", rounds.max(0.0) as u64),
                 ]
@@ -930,6 +1241,56 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
         );
     }
 
+    // Photographic Asset Schedule (embedded JPEG thumbnails for firearms & accessories with photos).
+    let mut photo_cards: Vec<(String, String, String, Vec<u8>)> = Vec::new();
+    for f in &firearms {
+        if let Some(path) = first_image_path(f) {
+            if let Some(bytes) = load_image(&path) {
+                let title = format!("{} {}", str_field(f, "make", ""), str_field(f, "model", ""))
+                    .trim()
+                    .to_string();
+                let sub = format!(
+                    "{}  |  {}",
+                    str_field(f, "caliber", "Firearm"),
+                    str_field(f, "condition", "Recorded")
+                );
+                let meta = format!(
+                    "SN: {}  |  {}",
+                    mask_serial(&str_field(f, "serial_number", ""), mask),
+                    format_money(num_field(f, "purchase_price"))
+                );
+                photo_cards.push((title, sub, meta, bytes));
+            }
+        }
+    }
+    for a in &accessories {
+        if let Some(path) = first_image_path(a) {
+            if let Some(bytes) = load_image(&path) {
+                let title = acc_display_name(a);
+                let cat = {
+                    let t = str_field(a, "type", "");
+                    if !t.is_empty() {
+                        t
+                    } else {
+                        str_field(a, "category", "Accessory")
+                    }
+                };
+                let qty = num_field(a, "quantity").max(1.0);
+                let meta = format!(
+                    "SN: {}  |  {}",
+                    mask_serial(&acc_serial(a), mask),
+                    format_money(acc_unit_value(a) * qty)
+                );
+                photo_cards.push((title, cat, meta, bytes));
+            }
+        }
+    }
+
+    if !photo_cards.is_empty() {
+        doc.add_section_heading_min_body("PHOTOGRAPHIC ASSET SCHEDULE", 166.0);
+        doc.add_photo_grid(&photo_cards);
+    }
+
     doc.add_paragraph(
         "Notice: Values reflect owner-recorded purchase prices or estimates for personal insurance and recordkeeping purposes. Retain encrypted backups and supporting receipts separately.",
         7.8,
@@ -941,6 +1302,13 @@ pub fn render_armory_binder_pdf(data: &Value) -> Vec<u8> {
 }
 
 pub fn render_bill_of_sale_pdf(data: &Value) -> Vec<u8> {
+    render_bill_of_sale_pdf_with_loader(data, |_| None)
+}
+
+pub fn render_bill_of_sale_pdf_with_loader<F>(data: &Value, load_image: F) -> Vec<u8>
+where
+    F: Fn(&str) -> Option<Vec<u8>>,
+{
     let date = str_field(
         data,
         "sold_date",
@@ -991,6 +1359,18 @@ pub fn render_bill_of_sale_pdf(data: &Value) -> Vec<u8> {
         ],
         3,
     );
+
+    if let Some(img_path) = first_image_path(data) {
+        if let Some(bytes) = load_image(&img_path) {
+            let caption = format!(
+                "Transferred Firearm: {} {} (SN: {})",
+                str_field(data, "make", ""),
+                str_field(data, "model", ""),
+                str_field(data, "serial_number", "N/A")
+            );
+            doc.add_photo_banner(&bytes, caption.trim());
+        }
+    }
 
     doc.add_section_heading("SELLER & BUYER INFORMATION");
     doc.add_kv_grid(
@@ -1054,14 +1434,17 @@ fn save_pdf_dialog(title: &str, default_name: &str, pdf_bytes: &[u8]) -> Result<
 }
 
 #[tauri::command]
-pub async fn generate_work_order(data: Value) -> Result<Option<String>, String> {
+pub async fn generate_work_order(
+    state: State<'_, AppState>,
+    data: Value,
+) -> Result<Option<String>, String> {
     let wo_num = str_field(
         &data,
         "work_order_number",
         &format!("WO-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S")),
     );
     let default_filename = format!("Armorer_Work_Order_{}.pdf", wo_num);
-    let pdf_bytes = render_work_order_pdf(&data);
+    let pdf_bytes = render_work_order_pdf_with_loader(&data, |p| load_vault_image(&state, p));
     save_pdf_dialog(
         "Export Armorer Work Order & Service Certificate",
         &default_filename,
@@ -1070,10 +1453,13 @@ pub async fn generate_work_order(data: Value) -> Result<Option<String>, String> 
 }
 
 #[tauri::command]
-pub async fn generate_armory_binder(data: Value) -> Result<Option<String>, String> {
+pub async fn generate_armory_binder(
+    state: State<'_, AppState>,
+    data: Value,
+) -> Result<Option<String>, String> {
     let date_str = chrono::Utc::now().format("%Y-%m-%d").to_string();
     let default_filename = format!("Armory_Insurance_Appraisal_{}.pdf", date_str);
-    let pdf_bytes = render_armory_binder_pdf(&data);
+    let pdf_bytes = render_armory_binder_pdf_with_loader(&data, |p| load_vault_image(&state, p));
     save_pdf_dialog(
         "Export Armory Insurance Appraisal & Inventory Binder",
         &default_filename,
@@ -1082,12 +1468,18 @@ pub async fn generate_armory_binder(data: Value) -> Result<Option<String>, Strin
 }
 
 #[tauri::command]
-pub async fn generate_insurance_report(data: Value) -> Result<Option<String>, String> {
-    generate_armory_binder(data).await
+pub async fn generate_insurance_report(
+    state: State<'_, AppState>,
+    data: Value,
+) -> Result<Option<String>, String> {
+    generate_armory_binder(state, data).await
 }
 
 #[tauri::command]
-pub async fn generate_bill_of_sale(data: Value) -> Result<Option<String>, String> {
+pub async fn generate_bill_of_sale(
+    state: State<'_, AppState>,
+    data: Value,
+) -> Result<Option<String>, String> {
     let make = str_field(&data, "make", "Firearm");
     let model = str_field(&data, "model", "Transfer");
     let safe: String = format!("{}_{}", make, model)
@@ -1095,7 +1487,7 @@ pub async fn generate_bill_of_sale(data: Value) -> Result<Option<String>, String
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
     let default_filename = format!("Bill_of_Sale_{}.pdf", safe);
-    let pdf_bytes = render_bill_of_sale_pdf(&data);
+    let pdf_bytes = render_bill_of_sale_pdf_with_loader(&data, |p| load_vault_image(&state, p));
     save_pdf_dialog("Export Firearm Bill of Sale", &default_filename, &pdf_bytes)
 }
 
@@ -1204,5 +1596,75 @@ mod tests {
         assert!(text.contains("$725.00"));
         assert!(text.contains("ArmoryVault"));
         assert!(!text.contains("ArmsTrader"));
+    }
+
+    #[test]
+    fn test_native_pdf_frontend_schema_and_embedded_images() {
+        // Synthesize a tiny valid PNG in memory to verify JPEG XObject embedding.
+        let mut png_bytes = Vec::new();
+        let img = RgbImage::from_fn(24, 16, |x, y| Rgb([(x * 10) as u8, (y * 15) as u8, 120]));
+        img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
+
+        let data = json!({
+            "date": "2026-11-29",
+            "maskSerials": false,
+            "firearms": [
+                {
+                    "make": "Ruger",
+                    "model": "Super Blackhawk",
+                    "caliber": ".44 Magnum",
+                    "serial_number": "88-12345",
+                    "condition": "NRA Excellent (98-100%)",
+                    "purchase_date": "2026-11-29",
+                    "purchase_price": 899,
+                    "image_path": "ruger.png"
+                }
+            ],
+            "accessories": [
+                {
+                    "manufacturer": "Dead Air",
+                    "model": "Sandman-S",
+                    "type": "Suppressor",
+                    "serialNumber": "DA-55412",
+                    "value": 850,
+                    "quantity": 1,
+                    "photo": "sandman.png"
+                }
+            ],
+            "ammo": [
+                {
+                    "caliber": ".44 Magnum",
+                    "manufacturer": "Hornady",
+                    "grain": 240,
+                    "projectile": "XTP",
+                    "type": "factory",
+                    "count": 100
+                },
+                {
+                    "caliber": ".30-06 Springfield",
+                    "grain": 168,
+                    "projectile": "SMK",
+                    "type": "handload",
+                    "count": 40
+                }
+            ],
+            "nfa_items": [
+                { "name": "Dead Air Sandman-S", "type": "Suppressor", "serial": "DA-55412", "value": 850 }
+            ]
+        });
+
+        let pdf = render_armory_binder_pdf_with_loader(&data, |_| Some(png_bytes.clone()));
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.starts_with("%PDF-1."));
+        assert!(text.trim_end().ends_with("%%EOF"));
+        assert!(text.contains("Dead Air Sandman-S"));
+        assert!(text.contains("DA-55412"));
+        assert!(text.contains("Hornady"));
+        assert!(text.contains("240 gr XTP"));
+        assert!(text.contains("Custom Handload"));
+        assert!(text.contains("PHOTOGRAPHIC ASSET SCHEDULE"));
+        assert!(text.contains("/Subtype /Image"));
+        assert!(text.contains("/Filter /DCTDecode"));
     }
 }

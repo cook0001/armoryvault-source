@@ -586,7 +586,11 @@ impl InventoryStore {
                             if ammo_name.is_empty() {
                                 let mfg = aobj.get("manufacturer").and_then(|v| v.as_str()).unwrap_or("");
                                 let cal = aobj.get("caliber").and_then(|v| v.as_str()).unwrap_or("");
-                                let gr = aobj.get("grain").and_then(|v| v.as_str()).map(|g| format!(" {}gr", g)).unwrap_or_default();
+                                let gr = match aobj.get("grain") {
+                                    Some(Value::Number(n)) => format!(" {}gr", n),
+                                    Some(Value::String(s)) if !s.trim().is_empty() => format!(" {}gr", s.trim()),
+                                    _ => String::new(),
+                                };
                                 ammo_name = format!("{} {}{}", mfg, cal, gr).trim().to_string();
                             }
                             let count = aobj.get("count").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -658,6 +662,7 @@ impl InventoryStore {
                             })
                             .unwrap_or(0);
 
+                        fobj.insert("round_count".to_string(), serde_json::json!(firearm_rounds));
                         let _ = Self::update_firearm(conn, firearm_id, firearm_val);
                     }
                 }

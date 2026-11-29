@@ -183,7 +183,7 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
                   fontSize: '0.85rem',
                 }}
               >
-                Encrypted standalone catalog (`skus_database.enc`) for instant barcode scanning &
+                Encrypted barcode dictionary stored in your local vault for instant scanning and
                 auto-fill.
               </p>
             </div>
@@ -236,7 +236,7 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
           {/* Category Selector for New SKU */}
           <div
             style={{
-              background: 'rgba(255,255,255,0.03)',
+              background: 'var(--bg-secondary)',
               padding: '1.25rem',
               borderRadius: '12px',
               marginBottom: '1.5rem',
@@ -260,7 +260,8 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
                 style={{
                   display: 'flex',
                   gap: '0.4rem',
-                  background: 'rgba(0,0,0,0.3)',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-subtle)',
                   padding: '0.25rem',
                   borderRadius: '8px',
                 }}
@@ -743,13 +744,13 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
                     type="button"
                     onClick={() => setSkuFilter(tab)}
                     style={{
-                      padding: '0.25rem 0.6rem',
+                      padding: '0.3rem 0.65rem',
                       fontSize: '0.75rem',
                       borderRadius: '6px',
-                      border: 'none',
+                      border: `1px solid ${skuFilter === tab ? 'var(--accent)' : 'var(--border-subtle)'}`,
                       cursor: 'pointer',
-                      background: skuFilter === tab ? 'rgba(255,255,255,0.15)' : 'transparent',
-                      color: skuFilter === tab ? '#fff' : 'var(--text-secondary)',
+                      background: skuFilter === tab ? 'var(--accent)' : 'var(--bg-secondary)',
+                      color: skuFilter === tab ? '#ffffff' : 'var(--text-secondary)',
                       fontWeight: 600,
                       textTransform: 'capitalize',
                     }}

@@ -192,7 +192,7 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem' }}>
         <div
           style={{
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--bg-secondary)',
             border: '1px solid var(--border-subtle)',
             borderRadius: '8px',
             padding: '0.4rem 0.3rem',
@@ -203,7 +203,7 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
           <div
             style={{
               fontSize: '0.68rem',
-              color: '#a78bfa',
+              color: 'var(--accent)',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
@@ -212,16 +212,16 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
               marginBottom: 2,
             }}
           >
-            <Shield size={11} color="#a78bfa" /> Guns
+            <Shield size={11} color="var(--accent)" /> Guns
           </div>
-          <div style={{ fontSize: '0.95rem', color: '#f1f5f9', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.95rem', color: 'var(--text-primary)', fontWeight: 700 }}>
             {locFirearms.length}
           </div>
         </div>
 
         <div
           style={{
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--bg-secondary)',
             border: '1px solid var(--border-subtle)',
             borderRadius: '8px',
             padding: '0.4rem 0.3rem',
@@ -232,7 +232,7 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
           <div
             style={{
               fontSize: '0.68rem',
-              color: '#60a5fa',
+              color: 'var(--accent)',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
@@ -241,16 +241,16 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
               marginBottom: 2,
             }}
           >
-            <AccessoriesNavIcon size={11} color="#60a5fa" /> Accs
+            <AccessoriesNavIcon size={11} color="var(--accent)" /> Accs
           </div>
-          <div style={{ fontSize: '0.95rem', color: '#f1f5f9', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.95rem', color: 'var(--text-primary)', fontWeight: 700 }}>
             {locAccessories.length}
           </div>
         </div>
 
         <div
           style={{
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--bg-secondary)',
             border: '1px solid var(--border-subtle)',
             borderRadius: '8px',
             padding: '0.4rem 0.3rem',
@@ -261,7 +261,7 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
           <div
             style={{
               fontSize: '0.68rem',
-              color: '#f59e0b',
+              color: 'var(--warning)',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
@@ -270,16 +270,16 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
               marginBottom: 2,
             }}
           >
-            <CartridgesIcon size={11} color="#f59e0b" /> Ammo
+            <CartridgesIcon size={11} color="var(--warning)" /> Ammo
           </div>
-          <div style={{ fontSize: '0.95rem', color: '#f59e0b', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.95rem', color: 'var(--text-primary)', fontWeight: 700 }}>
             {locAmmo.length}
           </div>
         </div>
 
         <div
           style={{
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--bg-secondary)',
             border: '1px solid var(--border-subtle)',
             borderRadius: '8px',
             padding: '0.4rem 0.3rem',
@@ -290,7 +290,7 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
           <div
             style={{
               fontSize: '0.68rem',
-              color: '#c084fc',
+              color: 'var(--text-secondary)',
               fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
@@ -299,9 +299,9 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
               marginBottom: 2,
             }}
           >
-            <GunpowderIcon size={11} color="#c084fc" /> Powders
+            <GunpowderIcon size={11} color="var(--text-secondary)" /> Supplies
           </div>
-          <div style={{ fontSize: '0.95rem', color: '#c084fc', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.95rem', color: 'var(--text-primary)', fontWeight: 700 }}>
             {locComps.length}
           </div>
         </div>
@@ -388,79 +388,96 @@ export const StorageLocationCard: React.FC<StorageLocationCardProps> = ({
       </div>
 
       {/* Sample Items Preview */}
-      {capUtil.totalItems > 0 ? (
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.35rem',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-          }}
-        >
-          {locFirearms.slice(0, 2).map((f) => (
-            <span
-              key={f.id}
-              style={{
-                background: 'rgba(167, 139, 250, 0.1)',
-                border: '1px solid rgba(167, 139, 250, 0.3)',
-                borderRadius: 4,
-                padding: '2px 6px',
-                fontSize: '0.72rem',
-                color: '#c4b5fd',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <Shield size={11} color="#a78bfa" /> {f.make} {f.model}
-            </span>
-          ))}
-          {locAccessories.slice(0, 1).map((a) => {
-            const tc = getAccessoryTypeColor(a.type);
-            return (
+      {capUtil.totalItems > 0 ? (() => {
+        const displayedCount =
+          Math.min(locFirearms.length, 2) +
+          Math.min(locAccessories.length, 1) +
+          Math.min(locAmmo.length, 1);
+        const hiddenCount = Math.max(0, capUtil.totalItems - displayedCount);
+        return (
+          <div
+            style={{
+              display: 'flex',
+              gap: '0.35rem',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            {locFirearms.slice(0, 2).map((f) => (
               <span
-                key={a.id}
+                key={f.id}
                 style={{
-                  background: tc.bg,
-                  border: `1px solid ${tc.border}`,
+                  background: 'var(--accent-badge-bg)',
+                  border: '1px solid var(--accent-border)',
                   borderRadius: 4,
                   padding: '2px 6px',
                   fontSize: '0.72rem',
-                  color: tc.text,
+                  color: 'var(--accent)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
                 }}
               >
-                {renderAccessoryIcon(a.type, 11, tc.text)} {a.model || a.manufacturer || a.type}
+                <Shield size={11} color="var(--accent)" /> {f.make} {f.model}
               </span>
-            );
-          })}
-          {locAmmo.slice(0, 1).map((am) => (
-            <span
-              key={am.id}
-              style={{
-                background: 'rgba(245, 158, 11, 0.1)',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
-                borderRadius: 4,
-                padding: '2px 6px',
-                fontSize: '0.72rem',
-                color: '#fbbf24',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <CartridgesIcon size={11} color="#f59e0b" /> {am.caliber} ({am.count} rds)
-            </span>
-          ))}
-          {capUtil.totalItems > 3 && (
-            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              +{capUtil.totalItems - 3} more
-            </span>
-          )}
-        </div>
-      ) : (
+            ))}
+            {locAccessories.slice(0, 1).map((a) => {
+              const tc = getAccessoryTypeColor(a.type);
+              return (
+                <span
+                  key={a.id}
+                  style={{
+                    background: tc.bg,
+                    border: `1px solid ${tc.border}`,
+                    borderRadius: 4,
+                    padding: '2px 6px',
+                    fontSize: '0.72rem',
+                    color: tc.text,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  {renderAccessoryIcon(a.type, 11, tc.text)} {a.model || a.manufacturer || a.type}
+                </span>
+              );
+            })}
+            {locAmmo.slice(0, 1).map((am) => (
+              <span
+                key={am.id}
+                style={{
+                  background: 'rgba(176, 116, 26, 0.12)',
+                  border: '1px solid rgba(176, 116, 26, 0.32)',
+                  borderRadius: 4,
+                  padding: '2px 6px',
+                  fontSize: '0.72rem',
+                  color: 'var(--warning)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <CartridgesIcon size={11} color="var(--warning)" /> {am.caliber} ({am.count} rds)
+              </span>
+            ))}
+            {hiddenCount > 0 && (
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 4,
+                  padding: '2px 6px',
+                  fontWeight: 600,
+                }}
+              >
+                +{hiddenCount} more
+              </span>
+            )}
+          </div>
+        );
+      })() : (
         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
           Empty location • Tap to assign items
         </div>

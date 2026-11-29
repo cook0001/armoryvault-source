@@ -59,13 +59,11 @@ export const BoundBook = () => {
 
   const isVintage = (f: Firearm) => {
     const typeStr = (f.firearm_type || '').toLowerCase();
-    const condStr = (f.condition || '').toLowerCase();
     return (
       typeStr.includes('curio') ||
+      typeStr.includes('c&r') ||
       typeStr.includes('surplus') ||
-      typeStr.includes('antique') ||
-      condStr.includes('cmp') ||
-      condStr.includes('nra')
+      typeStr.includes('antique')
     );
   };
 
@@ -181,7 +179,7 @@ export const BoundBook = () => {
             <div
               style={{
                 display: 'flex',
-                background: 'rgba(0,0,0,0.35)',
+                background: 'var(--bg-secondary)',
                 padding: '2px',
                 borderRadius: '8px',
                 border: '1px solid var(--border-light)',
@@ -213,7 +211,7 @@ export const BoundBook = () => {
                   borderRadius: '6px',
                   border: 'none',
                   cursor: 'pointer',
-                  background: isAtfComplianceMode ? '#8b5cf6' : 'transparent',
+                  background: isAtfComplianceMode ? 'var(--accent)' : 'transparent',
                   color: isAtfComplianceMode ? '#fff' : 'var(--text-secondary)',
                 }}
               >
@@ -250,7 +248,6 @@ export const BoundBook = () => {
             style={{
               padding: '0.5rem 1rem',
               fontSize: '0.85rem',
-              backgroundColor: isAtfComplianceMode ? '#8b5cf6' : undefined,
             }}
           >
             <Printer size={16} />
@@ -436,7 +433,7 @@ export const BoundBook = () => {
             <Search size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             <input
               type="text"
-              placeholder="Search serial, make, model, acquired/disposed from..."
+              placeholder="Search serial, make, model, source..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

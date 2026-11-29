@@ -14,6 +14,7 @@ import {
   FINISH_OPTIONS,
   TYPE_OPTIONS,
 } from '../utils/formOptions';
+import { getLocalImageUrl } from '../utils/imageUrl';
 import {
   assignItemToStorage,
   getItemStorageLocation,
@@ -93,14 +94,14 @@ export const FirearmForm = () => {
           if (found.photos && found.photos.length > 0) {
             found.photos.forEach((photoPath: string) => {
               currentPreviews.push({
-                url: `local-file://${photoPath}`,
+                url: getLocalImageUrl(photoPath),
                 isExisting: true,
                 path: photoPath,
               });
             });
           } else if (found.image_path) {
             currentPreviews.push({
-              url: `local-file://${found.image_path}`,
+              url: getLocalImageUrl(found.image_path),
               isExisting: true,
               path: found.image_path,
             });
@@ -162,7 +163,7 @@ export const FirearmForm = () => {
       if (paths && paths.length > 0) {
         setPreviews((prev) => [
           ...prev,
-          ...paths.map((path) => ({ url: `local-file://${path}`, isExisting: true, path })),
+          ...paths.map((path) => ({ url: getLocalImageUrl(path), isExisting: true, path })),
         ]);
       }
     } catch (e) {

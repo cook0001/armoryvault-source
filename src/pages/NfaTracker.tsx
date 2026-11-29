@@ -211,7 +211,7 @@ export const NfaTracker = () => {
               <div className="stat-label">Total NFA Items</div>
               <div className="stat-val">{items.length}</div>
               <div className="stat-sub">
-                {suppressorCount} Suppressors • {sbrCount} SBR/SBS
+                {suppressorCount} {suppressorCount === 1 ? 'Suppressor' : 'Suppressors'} • {sbrCount} SBR/SBS
               </div>
             </div>
           </div>
@@ -369,7 +369,7 @@ export const NfaTracker = () => {
           <div
             style={{
               display: 'flex',
-              background: 'rgba(0,0,0,0.3)',
+              background: 'var(--bg-secondary)',
               padding: '2px',
               borderRadius: '8px',
               border: '1px solid var(--border-light)',
@@ -386,7 +386,7 @@ export const NfaTracker = () => {
                 border: 'none',
                 cursor: 'pointer',
                 background: viewMode === 'cards' ? 'var(--accent)' : 'transparent',
-                color: viewMode === 'cards' ? '#000' : 'var(--text-secondary)',
+                color: viewMode === 'cards' ? '#ffffff' : 'var(--text-secondary)',
               }}
             >
               Cards
@@ -402,7 +402,7 @@ export const NfaTracker = () => {
                 border: 'none',
                 cursor: 'pointer',
                 background: viewMode === 'table' ? 'var(--accent)' : 'transparent',
-                color: viewMode === 'table' ? '#000' : 'var(--text-secondary)',
+                color: viewMode === 'table' ? '#ffffff' : 'var(--text-secondary)',
               }}
             >
               Table
@@ -489,7 +489,7 @@ export const NfaTracker = () => {
                           padding: '2px 6px',
                           borderRadius: '4px',
                           fontSize: '0.72rem',
-                          background: 'rgba(255, 255, 255, 0.05)',
+                          background: 'var(--bg-secondary)',
                           color: 'var(--text-secondary)',
                           border: '1px solid var(--border-subtle)',
                         }}
@@ -557,7 +557,7 @@ export const NfaTracker = () => {
                 {/* Timeline / Days Elapsed Progress Box */}
                 <div
                   style={{
-                    background: 'rgba(0, 0, 0, 0.25)',
+                    background: 'var(--bg-secondary)',
                     padding: '0.75rem',
                     borderRadius: '8px',
                     border: '1px solid var(--border-light)',

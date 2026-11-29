@@ -54,6 +54,18 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const loadLogs = async () => {
     setLoading(true);
     try {
@@ -233,7 +245,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
                 style={{
                   width: '100%',
                   padding: '9px 12px 9px 36px',
-                  backgroundColor: 'rgba(0, 0, 0, 0.25)',
+                  backgroundColor: 'var(--bg-input)',
                   border: '1px solid var(--border-color)',
                   borderRadius: 8,
                   color: 'var(--text-primary)',
@@ -281,8 +293,8 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
                   border: '1px solid',
                   borderColor: filter === chip.id ? 'var(--accent)' : 'var(--border-color)',
                   backgroundColor:
-                    filter === chip.id ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                  color: filter === chip.id ? '#60a5fa' : 'var(--text-secondary)',
+                    filter === chip.id ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
+                  color: filter === chip.id ? 'var(--accent)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   transition: 'all 0.15s ease',
@@ -328,7 +340,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
                       alignItems: 'center',
                       gap: 14,
                       padding: '12px 16px',
-                      backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                      backgroundColor: 'var(--bg-secondary)',
                       border: '1px solid var(--border-color)',
                       borderRadius: 10,
                       transition: 'background-color 0.15s ease',

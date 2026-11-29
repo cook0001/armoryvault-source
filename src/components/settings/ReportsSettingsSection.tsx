@@ -16,14 +16,26 @@ export const ReportsSettingsSection: React.FC<ReportsSettingsSectionProps> = ({
         const accessories = await window.api.getAccessories();
         const ammo = window.api.getAmmo ? await window.api.getAmmo() : [];
         const activeFirearms = firearms.filter((f) => !f.is_sold);
-        const nfaItems = activeFirearms
-          .filter((f) => f.is_nfa)
-          .map((f) => ({
-            name: `${f.make} ${f.model}`,
-            serial: f.serial_number,
-            type: f.nfa_type || 'NFA Registered',
-            value: Number(f.purchase_price) || 0,
-          }));
+        const nfaItems = [
+          ...activeFirearms
+            .filter((f) => f.is_nfa)
+            .map((f) => ({
+              name: `${f.make} ${f.model}`,
+              serial: f.serial_number,
+              type: f.nfa_type || 'NFA Registered',
+              value: Number(f.purchase_price) || 0,
+              image_path: f.image_path || f.photos?.[0] || '',
+            })),
+          ...accessories
+            .filter((a) => a.is_nfa)
+            .map((a) => ({
+              name: `${a.manufacturer} ${a.model}`.trim(),
+              serial: a.serialNumber || '',
+              type: a.nfa_type || a.type || 'NFA Accessory',
+              value: Number(a.value) || 0,
+              image_path: a.photo || a.photos?.[0] || '',
+            })),
+        ];
         const totalValue =
           activeFirearms.reduce((sum, f) => sum + (Number(f.purchase_price) || 0), 0) +
           accessories.reduce(

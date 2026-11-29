@@ -45,9 +45,46 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
   const barcodeLabelType = getBarcodeLabelType(ammo.upc_code);
 
   return createPortal(
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay ammo-label-print-overlay" onClick={onClose}>
+      <style>{`
+        @media print {
+          body > *:not(.ammo-label-print-overlay) {
+            display: none !important;
+          }
+          .ammo-label-print-overlay {
+            position: static !important;
+            inset: auto !important;
+            width: auto !important;
+            height: auto !important;
+            background: #ffffff !important;
+            padding: 0 !important;
+            display: block !important;
+          }
+          .ammo-label-print-overlay .modal {
+            background: #ffffff !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            max-width: none !important;
+            max-height: none !important;
+            overflow: visible !important;
+          }
+          .ammo-label-print-overlay .ammo-label-preview-stage {
+            background: #ffffff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            display: block !important;
+          }
+          #printable-ammo-label {
+            box-shadow: none !important;
+            margin: 0 !important;
+          }
+        }
+      `}</style>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px' }}>
         <div
+          className="no-print"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -68,7 +105,7 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
                   fontSize: '0.85rem',
                 }}
               >
-                Print adhesive sticker label with load recipe & live mobile scan QR code.
+                Print adhesive sticker label with load recipe &amp; QR code.
               </p>
             </div>
           </div>
@@ -78,7 +115,7 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
         </div>
 
         {/* Format Selector */}
-        <div style={{ marginBottom: '1.25rem' }}>
+        <div className="no-print" style={{ marginBottom: '1.25rem' }}>
           <label
             style={{
               display: 'block',
@@ -104,7 +141,7 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
                     ? '2px solid var(--accent)'
                     : '1px solid var(--border-light)',
                 background:
-                  labelFormat === 'compact' ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0,0,0,0.15)',
+                  labelFormat === 'compact' ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
                 color: labelFormat === 'compact' ? 'var(--accent)' : 'var(--text-secondary)',
                 cursor: 'pointer',
                 textAlign: 'left',
@@ -135,7 +172,7 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
                     ? '2px solid var(--accent)'
                     : '1px solid var(--border-light)',
                 background:
-                  labelFormat === 'large' ? 'rgba(56, 189, 248, 0.1)' : 'rgba(0,0,0,0.15)',
+                  labelFormat === 'large' ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
                 color: labelFormat === 'large' ? 'var(--accent)' : 'var(--text-secondary)',
                 cursor: 'pointer',
                 textAlign: 'left',
@@ -156,8 +193,10 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
 
         {/* Real-time Label Preview */}
         <div
+          className="ammo-label-preview-stage"
           style={{
-            background: '#1e293b',
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-subtle)',
             padding: '1.5rem',
             borderRadius: '12px',
             marginBottom: '1.5rem',
@@ -374,7 +413,7 @@ export const AmmoCanLabelModal: React.FC<AmmoCanLabelModalProps> = ({ isOpen, on
 
         {/* Modal Actions */}
         <div
-          className="modal-actions"
+          className="modal-actions no-print"
           style={{
             marginTop: '0.5rem',
             paddingTop: '1rem',

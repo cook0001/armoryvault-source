@@ -306,7 +306,7 @@ export const ReloadingComponents = () => {
             <Search size={20} color="var(--text-secondary)" />
             <input
               type="text"
-              placeholder="Search components by make, name, type, caliber..."
+              placeholder="Search components, caliber, lot..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

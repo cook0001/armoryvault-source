@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Accessory, Firearm } from '../../../types';
 import { formatCurrency } from '../../../utils/currency';
+import { getLocalImageUrl } from '../../../utils/imageUrl';
 
 interface GunsmithDossierModalProps {
   isOpen: boolean;
@@ -34,8 +35,10 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
       ? (((totalRounds - totalMalfunctions) / totalRounds) * 100).toFixed(1)
       : '100.0';
 
+  const primaryPhoto = firearm.image_path || firearm.photos?.[0] || '';
+
   return createPortal(
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 100100 }}>
+    <div className="modal-overlay dossier-print-overlay" onClick={onClose} style={{ zIndex: 100100 }}>
       <div
         className="modal"
         onClick={(e) => e.stopPropagation()}
@@ -44,11 +47,12 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
-          background: '#0f172a',
-          color: '#f8fafc',
+          background: 'var(--bg-surface)',
+          color: 'var(--text-primary)',
         }}
       >
         <div
+          className="no-print"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -59,7 +63,7 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <FileText size={22} style={{ color: '#38bdf8' }} />
+            <FileText size={22} style={{ color: 'var(--accent)' }} />
             <div>
               <h3 style={{ margin: 0 }}>Gunsmith Service Record & Dossier</h3>
               <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -88,7 +92,7 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
           style={{
             overflowY: 'auto',
             flex: 1,
-            padding: '1rem',
+            padding: '1.25rem',
             background: '#ffffff',
             color: '#0f172a',
             borderRadius: '8px',
@@ -96,9 +100,36 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
         >
           <style>{`
           @media print {
-            body * { visibility: hidden; }
-            #printable-firearm-dossier, #printable-firearm-dossier * { visibility: visible; }
-            #printable-firearm-dossier { position: absolute; left: 0; top: 0; width: 100%; padding: 0; margin: 0; background: #ffffff !important; color: #000000 !important; }
+            body > *:not(.dossier-print-overlay) { display: none !important; }
+            .dossier-print-overlay {
+              position: static !important;
+              inset: auto !important;
+              width: 100% !important;
+              height: auto !important;
+              background: #ffffff !important;
+              padding: 0 !important;
+              display: block !important;
+              overflow: visible !important;
+            }
+            .dossier-print-overlay .modal {
+              max-width: 100% !important;
+              max-height: none !important;
+              width: 100% !important;
+              border: none !important;
+              box-shadow: none !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              overflow: visible !important;
+              background: #ffffff !important;
+            }
+            #printable-firearm-dossier {
+              overflow: visible !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              border-radius: 0 !important;
+              background: #ffffff !important;
+              color: #000000 !important;
+            }
           }
         `}</style>
 
@@ -107,12 +138,14 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
             style={{
               display: 'flex',
               justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              gap: '1rem',
               borderBottom: '2px solid #0f172a',
               paddingBottom: '1rem',
               marginBottom: '1.25rem',
             }}
           >
-            <div>
+            <div style={{ flex: 1 }}>
               <h2 style={{ margin: 0, fontSize: '1.6rem', color: '#0f172a' }}>
                 {firearm.make} {firearm.model}
               </h2>
@@ -122,8 +155,8 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
                 <strong>{firearm.action_type || 'N/A'}</strong>
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#0284c7' }}>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#2b5582' }}>
                 ARMORYVAULT DOSSIER
               </div>
               <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
@@ -131,6 +164,34 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
               </div>
             </div>
           </div>
+
+          {primaryPhoto && (
+            <div
+              style={{
+                marginBottom: '1.25rem',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                background: '#f8fafc',
+                padding: '0.6rem',
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                breakInside: 'avoid',
+              }}
+            >
+              <img
+                src={getLocalImageUrl(primaryPhoto)}
+                alt={`${firearm.make} ${firearm.model}`}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '220px',
+                  objectFit: 'contain',
+                  borderRadius: '4px',
+                  display: 'block',
+                }}
+              />
+            </div>
+          )}
 
           {/* Telemetry Summary Cards */}
           <div

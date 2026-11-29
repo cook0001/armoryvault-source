@@ -116,6 +116,15 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
     };
   }, []);
 
+  useEffect(() => {
+    setIsSettingsOpen(false);
+    setIsRangeModalOpen(false);
+    setIsSkuManagerOpen(false);
+    setIsActivityLogOpen(false);
+    setIsChangePasswordOpen(false);
+    setIsRecoveryKeyModalOpen(false);
+  }, [location.pathname]);
+
   const handleTogglePrivacy = async () => {
     const next = !theme.privacyMode;
     setTheme((prev) => ({ ...prev, privacyMode: next }));

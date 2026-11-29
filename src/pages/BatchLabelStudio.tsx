@@ -17,6 +17,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import React, { useEffect, useMemo, useState } from 'react';
 
 export type LabelPreset = 'avery_5160' | 'avery_5163' | 'thermal_62mm';
@@ -42,9 +43,9 @@ export const BatchLabelStudio: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'all' | 'ammo' | 'storage' | 'firearms'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Source inventory loaded from window.api or mock fallback
   const [items, setItems] = useState<PrintableItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [qrMap, setQrMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
     loadInventory();
@@ -59,13 +60,20 @@ export const BatchLabelStudio: React.FC = () => {
       if (window.api?.getAmmo) {
         const ammo = (await window.api.getAmmo()) || [];
         ammo.forEach((a: any) => {
+          const brand =
+            a.type === 'handload'
+              ? 'Custom Handload'
+              : a.manufacturer || a.brand || 'Factory Ammo';
+          const loadSpec = [a.grain ? `${a.grain}gr` : '', a.projectile || a.bullet_type || '']
+            .filter(Boolean)
+            .join(' ');
           printableList.push({
             id: `ammo-${a.id}`,
             type: 'ammo',
-            title: `${a.brand || 'Ammo'} ${a.name || ''}`.trim(),
-            subtitle: a.caliber || 'Ammunition',
-            code: a.sku || `AV-AMMO-${a.id}`,
-            extra: `${a.count || 0} rds ${a.bullet_weight ? `• ${a.bullet_weight}gr` : ''}`,
+            title: `${brand} ${a.caliber || ''}`.trim(),
+            subtitle: loadSpec || a.caliber || 'Ammunition',
+            code: a.sku || a.upc_code || `AV-AMMO-${a.id}`,
+            extra: `${a.count || 0} rds`,
             qrPayload: `armoryvault://ammo/${a.id}`,
             count: Number(a.count) || 0,
           });
@@ -231,6 +239,52 @@ export const BatchLabelStudio: React.FC = () => {
   const totalSheets =
     preset === 'thermal_62mm' ? totalLabels : Math.ceil(totalLabels / labelsPerSheet);
 
+  useEffect(() => {
+    if (!includeQr || labelsToRender.length === 0) return;
+    let cancelled = false;
+    const uniquePayloads = Array.from(new Set(labelsToRender.map((l) => l.qrPayload)));
+    const missing = uniquePayloads.filter((p) => !qrMap[p]);
+    if (missing.length === 0) return;
+
+    Promise.all(
+      missing.map(async (payload) => {
+        try {
+          const url = await QRCode.toDataURL(payload, {
+            width: 160,
+            margin: 1,
+            color: { dark: '#0f172a', light: '#ffffff' },
+          });
+          return [payload, url] as const;
+        } catch {
+          return [payload, ''] as const;
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      setQrMap((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of entries) {
+          if (v) next[k] = v;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [includeQr, labelsToRender, qrMap]);
+
+  const sheetChunks = useMemo(() => {
+    if (preset === 'thermal_62mm' || labelsToRender.length === 0) return [];
+    const perSheet = preset === 'avery_5160' ? 30 : 10;
+    const chunks: PrintableItem[][] = [];
+    for (let i = 0; i < labelsToRender.length; i += perSheet) {
+      chunks.push(labelsToRender.slice(i, i + perSheet));
+    }
+    return chunks;
+  }, [labelsToRender, preset]);
+
   const handlePrint = () => {
     window.print();
   };
@@ -242,28 +296,46 @@ export const BatchLabelStudio: React.FC = () => {
     >
       {/* Dynamic Print CSS */}
       <style>{`
+        .label-sheet-preview-scale {
+          zoom: 0.58;
+        }
         @media print {
-          body * {
-            visibility: hidden;
+          .label-sheet-preview-scale {
+            zoom: 1 !important;
           }
-          .printable-sheet-area, .printable-sheet-area * {
-            visibility: visible;
+          .label-studio-page {
+            padding: 0 !important;
+            margin: 0 !important;
+            max-width: none !important;
+          }
+          .label-studio-grid {
+            display: block !important;
+          }
+          .label-studio-preview-card {
+            background: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
           }
           .printable-sheet-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            margin: 0;
-            padding: 0;
-            background: white !important;
-            color: black !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            box-shadow: none !important;
+            overflow: visible !important;
           }
           .label-sheet-page {
             page-break-after: always;
+            break-after: page;
             box-shadow: none !important;
             border: none !important;
             margin: 0 !important;
+          }
+          .label-sheet-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
           }
           .no-print {
             display: none !important;
@@ -333,9 +405,9 @@ export const BatchLabelStudio: React.FC = () => {
                 gap: '8px',
                 padding: '9px 14px',
                 borderRadius: '8px',
-                background: 'rgba(255,255,255,0.06)',
-                border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
-                color: 'var(--text-primary, #fff)',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-light)',
+                color: 'var(--text-primary)',
                 fontSize: '0.875rem',
                 cursor: 'pointer',
               }}
@@ -354,13 +426,12 @@ export const BatchLabelStudio: React.FC = () => {
                 gap: '8px',
                 padding: '10px 18px',
                 borderRadius: '8px',
-                background: totalLabels > 0 ? '#2563eb' : '#475569',
-                border: 'none',
-                color: '#fff',
+                background: totalLabels > 0 ? 'var(--accent)' : 'var(--bg-secondary)',
+                border: totalLabels > 0 ? '1px solid var(--accent)' : '1px solid var(--border-light)',
+                color: totalLabels > 0 ? '#ffffff' : 'var(--text-muted)',
                 fontSize: '0.9rem',
                 fontWeight: 600,
                 cursor: totalLabels > 0 ? 'pointer' : 'not-allowed',
-                boxShadow: totalLabels > 0 ? '0 4px 14px rgba(37, 99, 235, 0.35)' : 'none',
               }}
             >
               <Printer size={16} />
@@ -373,21 +444,24 @@ export const BatchLabelStudio: React.FC = () => {
 
       {/* Main Studio Split Layout */}
       <div
-        className="no-print"
+        className="label-studio-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: '380px 1fr',
-          gap: '24px',
+          gridTemplateColumns: '340px minmax(0, 1fr)',
+          gap: '20px',
           alignItems: 'start',
         }}
       >
         {/* Left Column: Preset & Selector Controls */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div
+          className="no-print"
+          style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}
+        >
           {/* Preset Selector Card */}
           <div
             style={{
-              background: 'var(--bg-secondary, rgba(30, 41, 59, 0.7))',
-              border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-light)',
               borderRadius: '12px',
               padding: '18px',
             }}
@@ -395,13 +469,13 @@ export const BatchLabelStudio: React.FC = () => {
             <div
               style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}
             >
-              <Layers size={16} color="#3b82f6" />
+              <Layers size={16} color="var(--accent)" />
               <h3
                 style={{
                   fontSize: '0.95rem',
                   fontWeight: 600,
                   margin: 0,
-                  color: 'var(--text-primary, #fff)',
+                  color: 'var(--text-primary)',
                 }}
               >
                 Label Format Presets
@@ -437,10 +511,8 @@ export const BatchLabelStudio: React.FC = () => {
                     style={{
                       padding: '12px 14px',
                       borderRadius: '8px',
-                      background: isSelected
-                        ? 'rgba(59, 130, 246, 0.15)'
-                        : 'rgba(255,255,255,0.03)',
-                      border: `1px solid ${isSelected ? '#3b82f6' : 'rgba(255,255,255,0.08)'}`,
+                      background: isSelected ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
+                      border: `1px solid ${isSelected ? 'var(--accent)' : 'var(--border-subtle)'}`,
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
                     }}
@@ -450,6 +522,7 @@ export const BatchLabelStudio: React.FC = () => {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
+                        gap: '8px',
                         marginBottom: '4px',
                       }}
                     >
@@ -457,7 +530,7 @@ export const BatchLabelStudio: React.FC = () => {
                         style={{
                           fontSize: '0.88rem',
                           fontWeight: 600,
-                          color: isSelected ? '#60a5fa' : '#fff',
+                          color: isSelected ? 'var(--accent)' : 'var(--text-primary)',
                         }}
                       >
                         {p.title}
@@ -467,16 +540,18 @@ export const BatchLabelStudio: React.FC = () => {
                           fontSize: '0.7rem',
                           padding: '2px 6px',
                           borderRadius: '4px',
-                          background: isSelected
-                            ? 'rgba(59, 130, 246, 0.3)'
-                            : 'rgba(255,255,255,0.08)',
-                          color: isSelected ? '#93c5fd' : '#94a3b8',
+                          background: isSelected ? 'var(--accent-badge-bg)' : 'var(--bg-subtle)',
+                          color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
+                          border: `1px solid ${isSelected ? 'var(--accent-badge-border)' : 'var(--border-subtle)'}`,
+                          whiteSpace: 'nowrap',
                         }}
                       >
                         {p.badge}
                       </span>
                     </div>
-                    <p style={{ fontSize: '0.75rem', margin: 0, color: '#94a3b8' }}>{p.desc}</p>
+                    <p style={{ fontSize: '0.75rem', margin: 0, color: 'var(--text-secondary)' }}>
+                      {p.desc}
+                    </p>
                   </div>
                 );
               })}
@@ -487,14 +562,14 @@ export const BatchLabelStudio: React.FC = () => {
               style={{
                 marginTop: '16px',
                 paddingTop: '16px',
-                borderTop: '1px solid rgba(255,255,255,0.08)',
+                borderTop: '1px solid var(--border-subtle)',
               }}
             >
               <span
                 style={{
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  color: '#94a3b8',
+                  color: 'var(--text-secondary)',
                   textTransform: 'uppercase',
                   letterSpacing: '0.05em',
                 }}
@@ -515,7 +590,7 @@ export const BatchLabelStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '8px',
                     fontSize: '0.8rem',
-                    color: '#cbd5e1',
+                    color: 'var(--text-primary)',
                     cursor: 'pointer',
                   }}
                 >
@@ -532,7 +607,7 @@ export const BatchLabelStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '8px',
                     fontSize: '0.8rem',
-                    color: '#cbd5e1',
+                    color: 'var(--text-primary)',
                     cursor: 'pointer',
                   }}
                 >
@@ -549,7 +624,7 @@ export const BatchLabelStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '8px',
                     fontSize: '0.8rem',
-                    color: '#cbd5e1',
+                    color: 'var(--text-primary)',
                     cursor: 'pointer',
                   }}
                 >
@@ -566,7 +641,7 @@ export const BatchLabelStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '8px',
                     fontSize: '0.8rem',
-                    color: '#cbd5e1',
+                    color: 'var(--text-primary)',
                     cursor: 'pointer',
                   }}
                 >
@@ -584,8 +659,8 @@ export const BatchLabelStudio: React.FC = () => {
           {/* Item Selector Card */}
           <div
             style={{
-              background: 'var(--bg-secondary, rgba(30, 41, 59, 0.7))',
-              border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-light)',
               borderRadius: '12px',
               padding: '18px',
               maxHeight: '520px',
@@ -602,12 +677,19 @@ export const BatchLabelStudio: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Tag size={16} color="#3b82f6" />
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 600, margin: 0, color: '#fff' }}>
+                <Tag size={16} color="var(--accent)" />
+                <h3
+                  style={{
+                    fontSize: '0.95rem',
+                    fontWeight: 600,
+                    margin: 0,
+                    color: 'var(--text-primary)',
+                  }}
+                >
                   Select Inventory Items
                 </h3>
               </div>
-              <span style={{ fontSize: '0.75rem', color: '#3b82f6', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
                 {Object.keys(selectedItems).length} selected
               </span>
             </div>
@@ -624,10 +706,10 @@ export const BatchLabelStudio: React.FC = () => {
                     padding: '6px 4px',
                     borderRadius: '6px',
                     fontSize: '0.75rem',
-                    fontWeight: activeTab === tab ? 600 : 400,
-                    background: activeTab === tab ? '#2563eb' : 'rgba(255,255,255,0.06)',
-                    border: 'none',
-                    color: '#fff',
+                    fontWeight: activeTab === tab ? 600 : 500,
+                    background: activeTab === tab ? 'var(--accent)' : 'var(--bg-secondary)',
+                    border: `1px solid ${activeTab === tab ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                    color: activeTab === tab ? '#ffffff' : 'var(--text-secondary)',
                     cursor: 'pointer',
                     textTransform: 'capitalize',
                   }}
@@ -641,8 +723,14 @@ export const BatchLabelStudio: React.FC = () => {
             <div style={{ position: 'relative', marginBottom: '12px' }}>
               <Search
                 size={14}
-                color="#94a3b8"
-                style={{ position: 'absolute', left: '10px', top: '9px' }}
+                style={{
+                  position: 'absolute',
+                  left: '10px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-muted)',
+                  pointerEvents: 'none',
+                }}
               />
               <input
                 type="text"
@@ -654,9 +742,9 @@ export const BatchLabelStudio: React.FC = () => {
                   boxSizing: 'border-box',
                   padding: '7px 10px 7px 32px',
                   borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.25)',
-                  border: '1px solid rgba(255,255,255,0.12)',
-                  color: '#fff',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-light)',
+                  color: 'var(--text-primary)',
                   fontSize: '0.8rem',
                 }}
               />
@@ -677,9 +765,10 @@ export const BatchLabelStudio: React.FC = () => {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#60a5fa',
+                  color: 'var(--accent)',
                   cursor: 'pointer',
                   padding: 0,
+                  fontWeight: 600,
                 }}
               >
                 Select All Filtered ({filteredItems.length})
@@ -690,7 +779,7 @@ export const BatchLabelStudio: React.FC = () => {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#94a3b8',
+                  color: 'var(--text-secondary)',
                   cursor: 'pointer',
                   padding: 0,
                 }}
@@ -720,10 +809,8 @@ export const BatchLabelStudio: React.FC = () => {
                     style={{
                       padding: '8px 10px',
                       borderRadius: '6px',
-                      background: isSelected
-                        ? 'rgba(59, 130, 246, 0.12)'
-                        : 'rgba(255,255,255,0.02)',
-                      border: `1px solid ${isSelected ? 'rgba(59, 130, 246, 0.4)' : 'rgba(255,255,255,0.06)'}`,
+                      background: isSelected ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
+                      border: `1px solid ${isSelected ? 'var(--accent-badge-border)' : 'var(--border-subtle)'}`,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -750,7 +837,7 @@ export const BatchLabelStudio: React.FC = () => {
                           style={{
                             fontSize: '0.8rem',
                             fontWeight: 600,
-                            color: '#fff',
+                            color: 'var(--text-primary)',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -758,7 +845,7 @@ export const BatchLabelStudio: React.FC = () => {
                         >
                           {item.title}
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
                           {item.subtitle} {item.extra ? `• ${item.extra}` : ''}
                         </div>
                       </div>
@@ -766,7 +853,9 @@ export const BatchLabelStudio: React.FC = () => {
 
                     {isSelected && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>Qty:</span>
+                        <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
+                          Qty:
+                        </span>
                         <input
                           type="number"
                           min={1}
@@ -776,12 +865,12 @@ export const BatchLabelStudio: React.FC = () => {
                             handleSetCopies(item.id, parseInt(e.target.value, 10) || 1)
                           }
                           style={{
-                            width: '42px',
+                            width: '44px',
                             padding: '2px 4px',
                             borderRadius: '4px',
-                            background: 'rgba(0,0,0,0.3)',
-                            border: '1px solid rgba(255,255,255,0.2)',
-                            color: '#fff',
+                            background: 'var(--bg-input)',
+                            border: '1px solid var(--border-light)',
+                            color: 'var(--text-primary)',
                             fontSize: '0.75rem',
                             textAlign: 'center',
                           }}
@@ -797,30 +886,42 @@ export const BatchLabelStudio: React.FC = () => {
 
         {/* Right Column: Interactive Live Print Preview */}
         <div
+          className="label-studio-preview-card"
           style={{
-            background: 'var(--bg-secondary, rgba(30, 41, 59, 0.7))',
-            border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-light)',
             borderRadius: '12px',
             padding: '20px',
             display: 'flex',
             flexDirection: 'column',
+            minWidth: 0,
           }}
         >
           <div
+            className="no-print"
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px',
               marginBottom: '16px',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <QrCode size={16} color="#3b82f6" />
-              <h3 style={{ fontSize: '0.95rem', fontWeight: 600, margin: 0, color: '#fff' }}>
-                Live Sheet Preview (Sheet 1 of {totalSheets || 1})
+              <QrCode size={16} color="var(--accent)" />
+              <h3
+                style={{
+                  fontSize: '0.95rem',
+                  fontWeight: 600,
+                  margin: 0,
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Live Sheet Preview ({totalSheets || 1} {totalSheets === 1 ? 'Sheet' : 'Sheets'})
               </h3>
             </div>
-            <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               {totalLabels} {totalLabels === 1 ? 'label queued' : 'labels queued'}
             </span>
           </div>
@@ -833,7 +934,10 @@ export const BatchLabelStudio: React.FC = () => {
               borderRadius: '8px',
               padding: '24px',
               overflowX: 'auto',
-              boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.2)',
+              boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.12)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '20px',
             }}
           >
             {totalLabels === 0 ? (
@@ -848,274 +952,245 @@ export const BatchLabelStudio: React.FC = () => {
               </div>
             ) : preset === 'avery_5160' ? (
               /* Avery 5160 Layout: 3 columns x 10 rows */
-              <div
-                className="label-sheet-page"
-                style={{
-                  width: '8.5in',
-                  minHeight: '11in',
-                  margin: '0 auto',
-                  padding: '0.5in 0.1875in',
-                  boxSizing: 'border-box',
-                  background: 'white',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 2.625in)',
-                  gridAutoRows: '1in',
-                  columnGap: '0.125in',
-                  rowGap: '0',
-                }}
-              >
-                {labelsToRender.slice(0, 30).map((label, idx) => (
-                  <div
-                    key={`${label.id}-${idx}`}
-                    style={{
-                      boxSizing: 'border-box',
-                      padding: '5px 8px',
-                      border: showGridBorder ? '0.5pt dashed #cbd5e1' : 'none',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      fontFamily: 'Helvetica, Arial, sans-serif',
-                      color: '#0f172a',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {includeQr && (
-                      <div
-                        style={{
-                          width: '46px',
-                          height: '46px',
-                          flexShrink: 0,
-                          border: '1px solid #e2e8f0',
-                          padding: '2px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: 'white',
-                        }}
-                      >
-                        {/* Vector QR Representation */}
-                        <svg width="40" height="40" viewBox="0 0 33 33" fill="#0f172a">
-                          <rect x="0" y="0" width="7" height="7" />
-                          <rect x="1" y="1" width="5" height="5" fill="white" />
-                          <rect x="2" y="2" width="3" height="3" />
-                          <rect x="26" y="0" width="7" height="7" />
-                          <rect x="27" y="1" width="5" height="5" fill="white" />
-                          <rect x="28" y="2" width="3" height="3" />
-                          <rect x="0" y="26" width="7" height="7" />
-                          <rect x="1" y="27" width="5" height="5" fill="white" />
-                          <rect x="2" y="28" width="3" height="3" />
-                          <rect x="10" y="2" width="3" height="3" />
-                          <rect x="16" y="4" width="3" height="3" />
-                          <rect x="12" y="12" width="9" height="9" />
-                          <rect x="14" y="14" width="5" height="5" fill="white" />
-                          <rect x="22" y="14" width="4" height="4" />
-                          <rect x="14" y="24" width="4" height="4" />
-                          <rect x="24" y="24" width="5" height="5" />
-                        </svg>
-                      </div>
-                    )}
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: '8.5pt',
-                          fontWeight: 'bold',
-                          lineHeight: 1.1,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {label.title}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: '7pt',
-                          color: '#475569',
-                          marginTop: '1px',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {label.subtitle}
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginTop: '3px',
-                        }}
-                      >
-                        <span
+              sheetChunks.map((sheetLabels, sheetIdx) => (
+                <div
+                  key={`sheet-5160-${sheetIdx}`}
+                  className="label-sheet-page label-sheet-preview-scale"
+                  style={{
+                    width: '8.5in',
+                    minHeight: '11in',
+                    margin: '0 auto',
+                    padding: '0.5in 0.1875in',
+                    boxSizing: 'border-box',
+                    background: 'white',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 2.625in)',
+                    gridAutoRows: '1in',
+                    columnGap: '0.125in',
+                    rowGap: '0',
+                  }}
+                >
+                  {sheetLabels.map((label, idx) => (
+                    <div
+                      key={`${label.id}-${sheetIdx}-${idx}`}
+                      style={{
+                        boxSizing: 'border-box',
+                        padding: '5px 8px',
+                        border: showGridBorder ? '0.5pt dashed #cbd5e1' : 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontFamily: 'Helvetica, Arial, sans-serif',
+                        color: '#0f172a',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {includeQr && qrMap[label.qrPayload] && (
+                        <img
+                          src={qrMap[label.qrPayload]}
+                          alt={`QR ${label.code}`}
                           style={{
-                            fontSize: '6.5pt',
-                            fontFamily: 'monospace',
-                            fontWeight: 600,
-                            color: '#1e293b',
+                            width: '46px',
+                            height: '46px',
+                            flexShrink: 0,
+                            border: '1px solid #e2e8f0',
+                            padding: '2px',
+                            background: 'white',
+                            display: 'block',
+                          }}
+                        />
+                      )}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: '8.5pt',
+                            fontWeight: 'bold',
+                            lineHeight: 1.1,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
                           }}
                         >
-                          {label.code}
-                        </span>
-                        {includeDate && (
-                          <span style={{ fontSize: '6pt', color: '#64748b' }}>
-                            {new Date().toISOString().split('T')[0]}
-                          </span>
-                        )}
+                          {label.title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '7pt',
+                            color: '#475569',
+                            marginTop: '1px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {label.subtitle}
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            marginTop: '3px',
+                          }}
+                        >
+                          {includeBarcode && (
+                            <span
+                              style={{
+                                fontSize: '6.5pt',
+                                fontFamily: 'monospace',
+                                fontWeight: 600,
+                                color: '#1e293b',
+                              }}
+                            >
+                              {label.code}
+                            </span>
+                          )}
+                          {includeDate && (
+                            <span style={{ fontSize: '6pt', color: '#64748b' }}>
+                              {new Date().toISOString().split('T')[0]}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ))
             ) : preset === 'avery_5163' ? (
               /* Avery 5163 Can Label: 2 columns x 5 rows */
-              <div
-                className="label-sheet-page"
-                style={{
-                  width: '8.5in',
-                  minHeight: '11in',
-                  margin: '0 auto',
-                  padding: '0.5in 0.156in',
-                  boxSizing: 'border-box',
-                  background: 'white',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 4in)',
-                  gridAutoRows: '2in',
-                  columnGap: '0.1875in',
-                  rowGap: '0',
-                }}
-              >
-                {labelsToRender.slice(0, 10).map((label, idx) => (
-                  <div
-                    key={`${label.id}-${idx}`}
-                    style={{
-                      boxSizing: 'border-box',
-                      padding: '12px 16px',
-                      border: showGridBorder ? '0.5pt dashed #cbd5e1' : '1px solid #e2e8f0',
-                      borderRadius: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '14px',
-                      fontFamily: 'Helvetica, Arial, sans-serif',
-                      color: '#0f172a',
-                      background: 'white',
-                    }}
-                  >
-                    {includeQr && (
-                      <div
-                        style={{
-                          width: '90px',
-                          height: '90px',
-                          flexShrink: 0,
-                          border: '1px solid #cbd5e1',
-                          padding: '4px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: 'white',
-                        }}
-                      >
-                        <svg width="80" height="80" viewBox="0 0 33 33" fill="#0f172a">
-                          <rect x="0" y="0" width="7" height="7" />
-                          <rect x="1" y="1" width="5" height="5" fill="white" />
-                          <rect x="2" y="2" width="3" height="3" />
-                          <rect x="26" y="0" width="7" height="7" />
-                          <rect x="27" y="1" width="5" height="5" fill="white" />
-                          <rect x="28" y="2" width="3" height="3" />
-                          <rect x="0" y="26" width="7" height="7" />
-                          <rect x="1" y="27" width="5" height="5" fill="white" />
-                          <rect x="2" y="28" width="3" height="3" />
-                          <rect x="10" y="2" width="3" height="3" />
-                          <rect x="16" y="4" width="3" height="3" />
-                          <rect x="12" y="12" width="9" height="9" />
-                          <rect x="14" y="14" width="5" height="5" fill="white" />
-                          <rect x="22" y="14" width="4" height="4" />
-                          <rect x="14" y="24" width="4" height="4" />
-                          <rect x="24" y="24" width="5" height="5" />
-                        </svg>
-                      </div>
-                    )}
-
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginBottom: '4px',
-                        }}
-                      >
-                        <span
+              sheetChunks.map((sheetLabels, sheetIdx) => (
+                <div
+                  key={`sheet-5163-${sheetIdx}`}
+                  className="label-sheet-page label-sheet-preview-scale"
+                  style={{
+                    width: '8.5in',
+                    minHeight: '11in',
+                    margin: '0 auto',
+                    padding: '0.5in 0.156in',
+                    boxSizing: 'border-box',
+                    background: 'white',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 4in)',
+                    gridAutoRows: '2in',
+                    columnGap: '0.1875in',
+                    rowGap: '0',
+                  }}
+                >
+                  {sheetLabels.map((label, idx) => (
+                    <div
+                      key={`${label.id}-${sheetIdx}-${idx}`}
+                      style={{
+                        boxSizing: 'border-box',
+                        padding: '12px 16px',
+                        border: showGridBorder ? '0.5pt dashed #cbd5e1' : '1px solid #e2e8f0',
+                        borderRadius: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '14px',
+                        fontFamily: 'Helvetica, Arial, sans-serif',
+                        color: '#0f172a',
+                        background: 'white',
+                      }}
+                    >
+                      {includeQr && qrMap[label.qrPayload] && (
+                        <img
+                          src={qrMap[label.qrPayload]}
+                          alt={`QR ${label.code}`}
                           style={{
-                            fontSize: '7.5pt',
-                            fontWeight: 'bold',
-                            textTransform: 'uppercase',
-                            background: '#0f172a',
-                            color: 'white',
-                            padding: '2px 6px',
-                            borderRadius: '2px',
+                            width: '88px',
+                            height: '88px',
+                            flexShrink: 0,
+                            border: '1px solid #cbd5e1',
+                            padding: '3px',
+                            background: 'white',
+                            display: 'block',
                           }}
-                        >
-                          ARMORYVAULT SECURE
-                        </span>
-                        {includeDate && (
-                          <span style={{ fontSize: '7.5pt', color: '#64748b' }}>
-                            {new Date().toISOString().split('T')[0]}
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: '13pt',
-                          fontWeight: 'bold',
-                          lineHeight: 1.15,
-                          color: '#0f172a',
-                        }}
-                      >
-                        {label.title}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: '9.5pt',
-                          color: '#334155',
-                          fontWeight: 600,
-                          marginTop: '2px',
-                        }}
-                      >
-                        {label.subtitle}
-                      </div>
-
-                      {label.extra && (
-                        <div style={{ fontSize: '8pt', color: '#64748b', marginTop: '2px' }}>
-                          {label.extra}
-                        </div>
+                        />
                       )}
 
-                      <div
-                        style={{
-                          marginTop: '8px',
-                          paddingTop: '4px',
-                          borderTop: '0.5pt solid #cbd5e1',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <span
-                          style={{ fontSize: '8pt', fontFamily: 'monospace', fontWeight: 'bold' }}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            marginBottom: '4px',
+                          }}
                         >
-                          {label.code}
-                        </span>
-                        <span style={{ fontSize: '7pt', color: '#94a3b8' }}>
-                          ARMORYVAULT TAG
-                        </span>
+                          <span
+                            style={{
+                              fontSize: '7.5pt',
+                              fontWeight: 'bold',
+                              textTransform: 'uppercase',
+                              background: '#0f172a',
+                              color: 'white',
+                              padding: '2px 6px',
+                              borderRadius: '2px',
+                            }}
+                          >
+                            ARMORYVAULT
+                          </span>
+                          {includeDate && (
+                            <span style={{ fontSize: '7.5pt', color: '#64748b' }}>
+                              {new Date().toISOString().split('T')[0]}
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: '13pt',
+                            fontWeight: 'bold',
+                            lineHeight: 1.15,
+                            color: '#0f172a',
+                          }}
+                        >
+                          {label.title}
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: '9.5pt',
+                            color: '#334155',
+                            fontWeight: 600,
+                            marginTop: '2px',
+                          }}
+                        >
+                          {label.subtitle}
+                        </div>
+
+                        {label.extra && (
+                          <div style={{ fontSize: '8pt', color: '#64748b', marginTop: '2px' }}>
+                            {label.extra}
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            marginTop: '8px',
+                            paddingTop: '4px',
+                            borderTop: '0.5pt solid #cbd5e1',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          {includeBarcode ? (
+                            <span
+                              style={{ fontSize: '8pt', fontFamily: 'monospace', fontWeight: 'bold' }}
+                            >
+                              {label.code}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          <span style={{ fontSize: '7pt', color: '#64748b' }}>INVENTORY TAG</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ))
             ) : (
               /* Thermal 62mm Continuous Roll */
               <div
@@ -1129,6 +1204,7 @@ export const BatchLabelStudio: React.FC = () => {
                 {labelsToRender.map((label, idx) => (
                   <div
                     key={`${label.id}-${idx}`}
+                    className="label-sheet-page"
                     style={{
                       width: '62mm',
                       boxSizing: 'border-box',
@@ -1143,22 +1219,17 @@ export const BatchLabelStudio: React.FC = () => {
                       alignItems: 'center',
                     }}
                   >
-                    {includeQr && (
-                      <div style={{ width: '56px', height: '56px', flexShrink: 0 }}>
-                        <svg width="56" height="56" viewBox="0 0 33 33" fill="#0f172a">
-                          <rect x="0" y="0" width="7" height="7" />
-                          <rect x="1" y="1" width="5" height="5" fill="white" />
-                          <rect x="2" y="2" width="3" height="3" />
-                          <rect x="26" y="0" width="7" height="7" />
-                          <rect x="27" y="1" width="5" height="5" fill="white" />
-                          <rect x="28" y="2" width="3" height="3" />
-                          <rect x="0" y="26" width="7" height="7" />
-                          <rect x="1" y="27" width="5" height="5" fill="white" />
-                          <rect x="2" y="28" width="3" height="3" />
-                          <rect x="12" y="12" width="9" height="9" />
-                          <rect x="14" y="14" width="5" height="5" fill="white" />
-                        </svg>
-                      </div>
+                    {includeQr && qrMap[label.qrPayload] && (
+                      <img
+                        src={qrMap[label.qrPayload]}
+                        alt={`QR ${label.code}`}
+                        style={{
+                          width: '56px',
+                          height: '56px',
+                          flexShrink: 0,
+                          display: 'block',
+                        }}
+                      />
                     )}
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div
@@ -1173,16 +1244,18 @@ export const BatchLabelStudio: React.FC = () => {
                         {label.title}
                       </div>
                       <div style={{ fontSize: '7.5pt', color: '#475569' }}>{label.subtitle}</div>
-                      <div
-                        style={{
-                          fontSize: '7pt',
-                          fontFamily: 'monospace',
-                          fontWeight: 'bold',
-                          marginTop: '2px',
-                        }}
-                      >
-                        {label.code}
-                      </div>
+                      {includeBarcode && (
+                        <div
+                          style={{
+                            fontSize: '7pt',
+                            fontFamily: 'monospace',
+                            fontWeight: 'bold',
+                            marginTop: '2px',
+                          }}
+                        >
+                          {label.code}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
