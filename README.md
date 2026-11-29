@@ -79,9 +79,9 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Releases
 
-Native desktop installers are published on GitHub Releases via `.github/workflows/build-all.yml`:
+Native desktop installers are published on GitHub Releases. Windows and Linux packages are built via `.github/workflows/build-all.yml`, and macOS universal builds are codesigned and notarized locally before upload:
 
-- macOS: `.dmg` and `.app` (`aarch64` and `x86_64`)
+- macOS: universal `.dmg` (`aarch64` + `x86_64`, Developer ID signed and notarized)
 - Windows: NSIS `.exe` and `.msi` (`x86_64`)
 - Linux: `.AppImage` and `.deb` (`x86_64`)
 
