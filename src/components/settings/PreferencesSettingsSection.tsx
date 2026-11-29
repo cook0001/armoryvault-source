@@ -79,18 +79,32 @@ export const PreferencesSettingsSection: React.FC<PreferencesSettingsSectionProp
             Tauri Native Desktop Edition &bull; Local Encrypted Storage
           </div>
         </div>
-        <button
-          type="button"
-          className="btn-secondary settings-btn-inner"
-          onClick={() => {
-            if (window.api && window.api.openUrl) {
-              window.api.openUrl('https://github.com/cook0001/armoryvault-source/releases/latest');
-            }
-          }}
-        >
-          <ExternalLink size={14} />
-          <span>Releases & Updates</span>
-        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-secondary settings-btn-inner"
+            onClick={() => {
+              if (window.api && window.api.openUrl) {
+                window.api.openUrl('https://2a.patchcraft.dev/#armoryvault');
+              }
+            }}
+          >
+            <ExternalLink size={14} />
+            <span>Website</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary settings-btn-inner"
+            onClick={() => {
+              if (window.api && window.api.openUrl) {
+                window.api.openUrl('https://github.com/cook0001/armoryvault-source/releases/latest');
+              }
+            }}
+          >
+            <ExternalLink size={14} />
+            <span>Releases & Updates</span>
+          </button>
+        </div>
       </div>
     </>
   );

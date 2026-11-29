@@ -2,6 +2,8 @@
 
 ArmoryVault is a local-first desktop inventory and compliance vault for firearms, ammunition, reloading components, accessories, storage locations, maintenance logs, ATF Bound Book entries, and NFA records. It is built with Tauri v2, Rust, SQLite (in-memory while unlocked), and React + TypeScript.
 
+Website and downloads: [2a.patchcraft.dev/#armoryvault](https://2a.patchcraft.dev/#armoryvault)
+
 ## Features
 
 - Firearms inventory with serial tracking, acquisition/disposition records, accessories and optics mounting, photos, and document attachments
@@ -84,6 +86,12 @@ Native desktop installers are published on GitHub Releases via `.github/workflow
 - Linux: `.AppImage` and `.deb` (`x86_64`)
 
 Each release includes a `SHA256SUMS.txt` checksum manifest.
+
+## Related Projects
+
+- [PatchCraft 2A & Ballistics Suite](https://2a.patchcraft.dev/) — Documentation and release index for ArmoryVault, LoadBench, and Wildcat Studio.
+- [LoadBench](https://2a.patchcraft.dev/#loadbench) ([GitHub](https://github.com/cook0001/loadbench-source)) — Desktop RK4 interior ballistics simulator and reloading workbench.
+- [Wildcat Studio](https://2a.patchcraft.dev/#wildcat-studio) ([GitHub](https://github.com/cook0001/wildcat-studio)) — Desktop cartridge CAD, chamber reamer modeling, and volumetric analysis suite.
 
 ## Safety and Compliance Notice
 

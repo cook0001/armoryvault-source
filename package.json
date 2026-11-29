@@ -3,6 +3,7 @@
   "productName": "ArmoryVault",
   "version": "4.0.0",
   "description": "ArmoryVault offline firearm, ammunition, and compliance vault (Tauri v2 + Rust)",
+  "homepage": "https://2a.patchcraft.dev/#armoryvault",
   "private": true,
   "license": "BSD-3-Clause",
   "type": "module",
