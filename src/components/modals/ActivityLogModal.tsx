@@ -158,7 +158,6 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0, 0, 0, 0.75)',
-        backdropFilter: 'blur(8px)',
       }}
     >
       <div

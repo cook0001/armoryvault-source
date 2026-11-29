@@ -179,7 +179,6 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(16px)',
       }}
     >
       <div

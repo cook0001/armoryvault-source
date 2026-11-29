@@ -104,10 +104,6 @@ fn get_json_array<'a>(root: &'a Value, keys: &[&str]) -> Option<&'a Vec<Value>> 
     None
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SQLITE MIGRATION & IMPORT (MULTI-SOFTWARE COMPATIBILITY)
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Imports any external SQLite database into the active connection,
 /// translating table names and column schemas from competitor software (MyGunDB, GunSafe, GunLog, Gun Tracker, etc.)
 pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<usize, String> {
@@ -548,10 +544,6 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
     Ok(total_imported)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SPREADSHEET & CSV INGESTION PIPELINE (RFC 4180 + DYNAMIC DELIMITERS)
-// ─────────────────────────────────────────────────────────────────────────────
-
 /// Auto-detects delimiter from the first line of CSV/TSV content.
 pub fn detect_delimiter(first_line: &str) -> char {
     let commas = first_line.chars().filter(|&c| c == ',').count();
@@ -925,11 +917,7 @@ pub fn import_csv_content(dest_conn: &mut Connection, content: &str) -> Result<u
     Ok(imported)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// JSON MIGRATION & TRANSLATION ENGINE
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Seeds Core and Module databases from decrypted JSON schema or third-party JSON exports.
+/// Seeds the unlocked in-memory vault database from decrypted JSON or third-party JSON exports.
 pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), String> {
     // Handle raw JSON arrays directly
     if let Some(arr) = root_json.as_array() {

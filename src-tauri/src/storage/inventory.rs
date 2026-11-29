@@ -4,7 +4,6 @@ use serde_json::Value;
 pub struct InventoryStore;
 
 impl InventoryStore {
-    // ─── Firearms ────────────────────────────────────────────────────────
     pub fn get_firearms(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM firearms ORDER BY id ASC")?;
         let rows = stmt.query_map([], |row| {
@@ -73,7 +72,6 @@ impl InventoryStore {
         Ok(id)
     }
 
-    // ─── Ammunition ──────────────────────────────────────────────────────
     pub fn get_ammo(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM ammo ORDER BY id ASC")?;
         let rows = stmt.query_map([], |row| {
@@ -140,7 +138,6 @@ impl InventoryStore {
         Ok(id)
     }
 
-    // ─── Accessories ─────────────────────────────────────────────────────
     pub fn get_accessories(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM accessories ORDER BY id ASC")?;
         let rows = stmt.query_map([], |row| {
@@ -205,7 +202,6 @@ impl InventoryStore {
         Ok(id)
     }
 
-    // ─── Components ──────────────────────────────────────────────────────
     pub fn get_components(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM components ORDER BY id ASC")?;
         let rows = stmt.query_map([], |row| {
@@ -270,7 +266,6 @@ impl InventoryStore {
         Ok(id)
     }
 
-    // ─── Custom SKUs ─────────────────────────────────────────────────────
     pub fn get_skus(conn: &Connection) -> Result<serde_json::Map<String, Value>> {
         let mut stmt = conn.prepare("SELECT id, data FROM skus")?;
         let rows = stmt.query_map([], |row| {
@@ -301,7 +296,6 @@ impl InventoryStore {
         Ok(sku_id.to_string())
     }
 
-    // ─── Storage Locations ───────────────────────────────────────────────
     pub fn get_storage_locations(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM storage_locations ORDER BY name ASC")?;
         let rows = stmt.query_map([], |row| {
@@ -373,7 +367,6 @@ impl InventoryStore {
         Ok(id.to_string())
     }
 
-    // ─── Activity Audit Log ──────────────────────────────────────────────
     pub fn get_activity_log(conn: &Connection) -> Result<Vec<Value>> {
         let mut stmt = conn.prepare("SELECT data FROM activity_log ORDER BY id DESC LIMIT 500")?;
         let rows = stmt.query_map([], |row| {
@@ -419,7 +412,6 @@ impl InventoryStore {
     }
 
 
-    // ─── Maintenance & Range Telemetry ────────────────────────────────────
     pub fn complete_maintenance_task(
         conn: &Connection,
         firearm_id: i64,
@@ -724,7 +716,6 @@ impl InventoryStore {
         }))
     }
 
-    // ─── Batch Imports ───────────────────────────────────────────────────
     pub fn import_firearms_batch(
         conn: &Connection,
         firearms_list: Vec<Value>,

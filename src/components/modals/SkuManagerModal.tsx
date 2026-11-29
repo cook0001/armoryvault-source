@@ -130,7 +130,6 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(8px)',
       }}
     >
       <div

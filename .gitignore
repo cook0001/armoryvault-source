@@ -22,6 +22,7 @@ target
 *.sqlite-wal
 *.sqlite-shm
 *.enc
+*.avenc
 armoryvault_data
 
 # OS & Editor files

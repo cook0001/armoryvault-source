@@ -125,7 +125,6 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0,0,0,0.75)',
-        backdropFilter: 'blur(16px)',
       }}
     >
       <div

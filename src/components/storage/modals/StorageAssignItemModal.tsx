@@ -60,7 +60,6 @@ export const StorageAssignItemModal: React.FC<StorageAssignItemModalProps> = ({
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(16px)',
       }}
     >
       <div

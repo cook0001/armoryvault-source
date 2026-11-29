@@ -471,7 +471,6 @@ export const StorageOrganizer = () => {
         </div>
       )}
 
-      {/* ─── Location Details Modal (Quick Look / Manage) ─── */}
       <StorageLocationDetailModal
         isOpen={!!activeLocation}
         location={activeLocation}
@@ -497,7 +496,6 @@ export const StorageOrganizer = () => {
         onUnassignItem={handleUnassignItem}
       />
 
-      {/* ─── Add/Edit Storage Location Modal ─── */}
       <StorageLocationFormModal
         isOpen={isAddModalOpen}
         editingLocation={editingLocation}
@@ -509,7 +507,6 @@ export const StorageOrganizer = () => {
         onSave={handleSave}
       />
 
-      {/* ─── Item Assignment Selector Modal ─── */}
       <StorageAssignItemModal
         isOpen={!!assignModal}
         assignModal={assignModal}
@@ -525,7 +522,6 @@ export const StorageOrganizer = () => {
         onAssign={handleAssignItem}
       />
 
-      {/* ─── Storage Location QR Code Modal ─── */}
       <StorageLocationQRModal
         isOpen={!!qrModalLocation}
         onClose={() => setQrModalLocation(null)}

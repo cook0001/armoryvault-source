@@ -358,7 +358,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
         alignItems: 'center',
         justifyContent: 'center',
         background: 'rgba(0, 0, 0, 0.7)',
-        backdropFilter: 'blur(8px)',
       }}
     >
       <div

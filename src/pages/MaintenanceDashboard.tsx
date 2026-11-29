@@ -573,7 +573,6 @@ export const MaintenanceDashboard: React.FC = () => {
 
   return (
     <div className="page-container animate-fade-in">
-      {/* ─── Page Header & Master Controls ─── */}
       <div
         className="page-header"
         style={{
@@ -591,14 +590,13 @@ export const MaintenanceDashboard: React.FC = () => {
               style={{
                 width: '42px',
                 height: '42px',
-                borderRadius: '10px',
-                background:
-                  'linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(16, 185, 129, 0.2))',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
+                borderRadius: '8px',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--border-light)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#60a5fa',
+                color: 'var(--accent)',
               }}
             >
               <Wrench size={24} />
@@ -708,7 +706,6 @@ export const MaintenanceDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* ─── Master Fleet Health KPI Summary ─── */}
       <div
         className="grid"
         style={{
@@ -957,7 +954,6 @@ export const MaintenanceDashboard: React.FC = () => {
         )}
       </div>
 
-      {/* ─── Navigation Tabs ─── */}
       <div
         style={{
           display: 'flex',
@@ -1082,7 +1078,6 @@ export const MaintenanceDashboard: React.FC = () => {
         </button>
       </div>
 
-      {/* ─── TAB 1: SERVICE BOARD ─── */}
       {activeTab === 'service_board' && (
         <ServiceBoardTab
           tasks={filteredTasks}
@@ -1099,7 +1094,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── TAB 2: MASTER ARMORY SCHEDULE ─── */}
       {activeTab === 'armory_schedule' && (
         <MasterScheduleTab
           firearms={filteredFirearmsForTab2}
@@ -1115,7 +1109,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── TAB 3: CHRONOLOGICAL PARTS & SERVICE LEDGER ─── */}
       {activeTab === 'history_ledger' && (
         <PartsLedgerTab
           masterServiceHistory={masterServiceHistory}
@@ -1129,7 +1122,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── TAB 4: OPTIC TORQUE & ZERO REGISTRY ─── */}
       {activeTab === 'torque_registry' && (
         <OpticRegistryTab
           firearms={firearms}
@@ -1143,7 +1135,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── QUICK SERVICE MODAL ─── */}
       {isQuickServiceOpen && (
         <QuickServiceModal
           isOpen={isQuickServiceOpen}
@@ -1156,7 +1147,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── OPTIC ZERO MODAL ─── */}
       {isOpticZeroModalOpen && zeroModalFirearm && (
         <OpticZeroModal
           isOpen={isOpticZeroModalOpen}
@@ -1171,7 +1161,6 @@ export const MaintenanceDashboard: React.FC = () => {
         />
       )}
 
-      {/* ─── THRESHOLD SETTINGS MODAL ─── */}
       <ThresholdSettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

@@ -184,8 +184,7 @@ INSTRUCTIONS:
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.82)',
-        backdropFilter: 'blur(16px)',
+        backgroundColor: 'rgba(0, 0, 0, 0.78)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -213,11 +212,11 @@ INSTRUCTIONS:
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid #334155',
+            borderBottom: '1px solid var(--border-light)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'linear-gradient(to right, rgba(30, 41, 59, 1), rgba(15, 23, 42, 1))',
+            background: 'var(--bg-elevated, #181c22)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
