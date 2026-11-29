@@ -43,6 +43,8 @@ pub fn run() {
                 let menu = Menu::default(app.handle())?;
                 app.set_menu(menu)?;
             }
+            #[cfg(not(target_os = "macos"))]
+            let _ = app;
             Ok(())
         })
         .on_window_event(|_window, event| {
