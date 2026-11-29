@@ -1,19 +1,17 @@
 ## Description
-<!-- Provide a clear, concise summary of the changes and motivation behind them. -->
+<!-- Summarize the change and the root cause or motivation. -->
 
 ## Type of Change
-- [ ] 🐛 Bug fix (non-breaking change fixing an issue)
-- [ ] ✨ New feature (non-breaking change adding functionality)
-- [ ] ⚡ Performance improvement
-- [ ] 🎨 UI/UX styling & responsiveness
-- [ ] 🔧 Build / CI/CD / Dependencies
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Performance improvement
+- [ ] UI styling / layout
+- [ ] Build / CI / dependencies
 
-## Pre-Submission Quality Checklist
-- [ ] **Automated Tests**: Ran `npm test` (`vitest run`) and all test suites pass.
-- [ ] **Linter & Formatting**: Ran `npm run check` (`biome check`) with zero errors.
-- [ ] **Production Build**: Ran `npm run build` and client bundle builds cleanly.
-- [ ] **Pre-Flight Validation**: Ran `npm run verify:preflight` and all 8 release gates passed.
-- [ ] **Rule #7 Strict Emoji Ban**: Zero raw emoji placeholders used in UI markup; dedicated Lucide vector icons or custom SVGs only.
-- [ ] **Mobile Sync Compatibility**: Any changes to schemas, `/api/*` routes, or IPC bridges remain backwards-compatible with ArmoryVault Companion.
-- [ ] **Documentation**: Documented changes in `CHANGELOG.md` under the appropriate version header.
-- [ ] **Zero-Cloud Guarantee**: Confirmed that all firearm records, photos, and encryption keys remain strictly on the local machine.
+## Verification Checklist
+- [ ] Ran `npm run qc` (typecheck, Vitest unit tests, Vite build) with zero errors.
+- [ ] Ran `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` with zero warnings.
+- [ ] Ran `cargo test --manifest-path src-tauri/Cargo.toml` and all tests pass.
+- [ ] Used `lucide-react` or SVG icons rather than raw OS emoji in UI markup.
+- [ ] Confirmed vault data, attachments, and keys remain encrypted locally with no unrequested outbound network calls.
+- [ ] Documented notable changes in `CHANGELOG.md` under `[Unreleased]`.

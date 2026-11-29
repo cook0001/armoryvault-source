@@ -1,21 +1,21 @@
 use crate::crypto::VaultCrypto;
-use crate::storage::{AppPaths, Database, InventoryStore};
+use crate::storage::{AppPaths, Database, InventoryStore, MediaManager};
 use rusqlite::Connection;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
 
 pub struct AppState {
     pub vault: Mutex<VaultCrypto>,
     pub db: Mutex<Option<Connection>>,
-    pub pairing_token: Mutex<Option<String>>,
 }
 
 impl AppState {
-    pub fn new(enc_path: std::path::PathBuf) -> Self {
+    pub fn new(vault_path: PathBuf) -> Self {
         Self {
-            vault: Mutex::new(VaultCrypto::new(enc_path)),
+            vault: Mutex::new(VaultCrypto::new(vault_path)),
             db: Mutex::new(None),
-            pairing_token: Mutex::new(None),
         }
     }
 
@@ -41,44 +41,27 @@ impl AppState {
         f(conn)
     }
 
+    /// Exports the in-memory database into the unified v4 encrypted vault and triggers auto-backup.
     pub fn flush_vault(&self) -> Result<(), String> {
-        let db_guard = self.db.lock().map_err(|e| e.to_string())?;
-        let conn = db_guard.as_ref().ok_or_else(|| "Vault is locked".to_string())?;
-        let json_str = InventoryStore::export_vault_json(conn)?;
-        let vault = self.vault.lock().map_err(|e| e.to_string())?;
-        vault.encrypt_vault(&json_str)?;
-        let _ = crate::commands::system_commands::perform_auto_backup();
-        Ok(())
-    }
-
-    pub fn flush_activity_log(&self) -> Result<(), String> {
-        let db_guard = self.db.lock().map_err(|e| e.to_string())?;
-        let conn = db_guard.as_ref().ok_or_else(|| "Vault is locked".to_string())?;
-        let json_str = InventoryStore::export_activity_log_json(conn)?;
-        let vault = self.vault.lock().map_err(|e| e.to_string())?;
-        vault.encrypt_activity_log(&json_str)?;
-        let _ = crate::commands::system_commands::perform_auto_backup();
-        Ok(())
-    }
-
-    pub fn flush_skus(&self) -> Result<(), String> {
-        let db_guard = self.db.lock().map_err(|e| e.to_string())?;
-        let conn = db_guard.as_ref().ok_or_else(|| "Vault is locked".to_string())?;
-        let json_str = InventoryStore::export_skus_json(conn)?;
-        let vault = self.vault.lock().map_err(|e| e.to_string())?;
-        vault.encrypt_skus(&json_str)?;
+        let json_str = {
+            let db_guard = self.db.lock().map_err(|e| e.to_string())?;
+            let conn = db_guard.as_ref().ok_or_else(|| "Vault is locked".to_string())?;
+            InventoryStore::export_vault_json(conn)?
+        };
+        {
+            let vault = self.vault.lock().map_err(|e| e.to_string())?;
+            vault.encrypt_vault(&json_str)?;
+        }
         let _ = crate::commands::system_commands::perform_auto_backup();
         Ok(())
     }
 
     pub fn is_locked(&self) -> bool {
-        let vault = self.vault.lock().unwrap();
-        vault.is_locked()
+        self.vault.lock().map(|v| v.is_locked()).unwrap_or(true)
     }
 }
 
 pub fn initialize_unlocked_state(
-    vault: &VaultCrypto,
     db_guard: &mut Option<Connection>,
     decrypted_json: &str,
 ) -> Result<(), String> {
@@ -86,267 +69,179 @@ pub fn initialize_unlocked_state(
         .map_err(|e| format!("Failed to create in-memory database: {}", e))?;
     Database::init(&conn).map_err(|e| format!("Failed to initialize database schema: {}", e))?;
 
-    let root_val: serde_json::Value =
+    let root_val: Value =
         serde_json::from_str(decrypted_json).map_err(|e| format!("Invalid vault JSON: {}", e))?;
-
-    Database::import_legacy_json(&mut conn, &root_val)?;
-
-    // 1. Decoupled Activity Log Check & Migration
-    if let Ok(Some(act_json)) = vault.decrypt_activity_log() {
-        if let Ok(act_val) = serde_json::from_str::<serde_json::Value>(&act_json) {
-            let list = act_val
-                .get("activity_log")
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-            for item in list {
-                let ts = item.get("timestamp").and_then(|v| v.as_str()).unwrap_or("");
-                let act = item.get("action").and_then(|v| v.as_str()).unwrap_or("LOG");
-                let data = serde_json::to_string(&item).unwrap_or_default();
-                let _ = conn.execute(
-                    "INSERT INTO activity_log (timestamp, action, data) VALUES (?1, ?2, ?3)",
-                    rusqlite::params![ts, act, data],
-                );
-            }
-        }
-    } else if let Some(legacy_logs) = root_val.get("activity_log").and_then(|v| v.as_array()) {
-        if !legacy_logs.is_empty() {
-            let payload = serde_json::json!({
-                "schemaVersion": 1,
-                "activity_log": legacy_logs,
-                "lastModified": std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis()
-            });
-            let _ = vault.encrypt_activity_log(&serde_json::to_string_pretty(&payload).unwrap_or_default());
-        }
-    }
-
-    // 2. Decoupled Custom SKUs Check & Migration
-    if let Ok(Some(skus_json)) = vault.decrypt_skus() {
-        if let Ok(skus_val) = serde_json::from_str::<serde_json::Value>(&skus_json) {
-            if let Some(map) = skus_val.get("skus").and_then(|v| v.as_object()) {
-                for (id, val) in map {
-                    let data = serde_json::to_string(val).unwrap_or_default();
-                    let _ = conn.execute(
-                        "INSERT OR REPLACE INTO skus (id, data) VALUES (?1, ?2)",
-                        rusqlite::params![id, data],
-                    );
-                }
-            }
-        }
-    } else if let Some(legacy_skus) = root_val.get("skus").and_then(|v| v.as_object()) {
-        if !legacy_skus.is_empty() {
-            let payload = serde_json::json!({
-                "schemaVersion": 1,
-                "skus": legacy_skus,
-                "lastModified": std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis()
-            });
-            let _ = vault.encrypt_skus(&serde_json::to_string_pretty(&payload).unwrap_or_default());
-        }
-    }
-
-    // 3. Import & Purge old plaintext SQLite databases from disk if present
-    let app_data = AppPaths::get_app_data_dir();
-    let sqlite_candidates = [
-        app_data.join("armoryvault.sqlite"),
-        app_data.join("armoryvault.db"),
-        app_data.join("armoryvault.sqlite3"),
-    ];
-
-    let mut sqlite_imported = false;
-    for candidate in &sqlite_candidates {
-        if candidate.exists() {
-            if let Ok(count) = Database::import_from_sqlite(&mut conn, candidate) {
-                if count > 0 {
-                    sqlite_imported = true;
-                }
-            }
-            let _ = std::fs::remove_file(candidate);
-        }
-    }
-
-    // 4. Import & Purge legacy plaintext JSON database if present
-    let json_candidate = app_data.join("firearms_inventory.json");
-    if json_candidate.exists() {
-        if let Ok(content) = std::fs::read_to_string(&json_candidate) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
-                if Database::import_legacy_json(&mut conn, &val).is_ok() {
-                    sqlite_imported = true;
-                }
-            }
-        }
-        let _ = std::fs::remove_file(&json_candidate);
-    }
-
-    // 5. Import & Purge staged CSV/TSV spreadsheets if present
-    let csv_candidates = [
-        app_data.join("imported_records.csv"),
-        app_data.join("imported_records.tsv"),
-        app_data.join("imported_records.txt"),
-    ];
-    for candidate in &csv_candidates {
-        if candidate.exists() {
-            if let Ok(count) = Database::import_csv(&mut conn, candidate) {
-                if count > 0 {
-                    sqlite_imported = true;
-                }
-            }
-            let _ = std::fs::remove_file(candidate);
-        }
-    }
-
-    if sqlite_imported {
-        if let Ok(json_str) = InventoryStore::export_vault_json(&conn) {
-            let _ = vault.encrypt_vault(&json_str);
-        }
-        if let Ok(act_str) = InventoryStore::export_activity_log_json(&conn) {
-            let _ = vault.encrypt_activity_log(&act_str);
-        }
-        if let Ok(skus_str) = InventoryStore::export_skus_json(&conn) {
-            let _ = vault.encrypt_skus(&skus_str);
-        }
-    }
-
-    let _ = std::fs::remove_file(app_data.join("armoryvault.sqlite-wal"));
-    let _ = std::fs::remove_file(app_data.join("armoryvault.sqlite-shm"));
+    Database::import_json(&mut conn, &root_val)?;
 
     *db_guard = Some(conn);
     Ok(())
 }
 
+/// Helper to merge a legacy v2/v3 `.enc` file plus optional adjacent `activity_log.enc`
+/// and `skus_database.enc` sidecars into an active SQLite connection.
+pub fn merge_legacy_v2_v3_into_conn(
+    conn: &mut Connection,
+    legacy_path: &Path,
+    legacy_secret: &str,
+    use_recovery_code: bool,
+) -> Result<(), String> {
+    let (main_json, legacy_mk) =
+        VaultCrypto::decrypt_legacy_v2_v3_file(legacy_path, legacy_secret, use_recovery_code)?;
+    let main_val: Value = serde_json::from_str(&main_json)
+        .map_err(|e| format!("Invalid legacy vault JSON: {}", e))?;
+    Database::import_json(conn, &main_val)?;
+
+    if let Some(parent) = legacy_path.parent() {
+        let act_path = parent.join("activity_log.enc");
+        if let Ok(Some(act_json)) = VaultCrypto::decrypt_legacy_sidecar(&act_path, &legacy_mk) {
+            if let Ok(act_val) = serde_json::from_str::<Value>(&act_json) {
+                let _ = Database::import_json(conn, &act_val);
+            }
+        }
+        let sku_path = parent.join("skus_database.enc");
+        if let Ok(Some(sku_json)) = VaultCrypto::decrypt_legacy_sidecar(&sku_path, &legacy_mk) {
+            if let Ok(sku_val) = serde_json::from_str::<Value>(&sku_json) {
+                let _ = Database::import_json(conn, &sku_val);
+            }
+        }
+    }
+
+    Ok(())
+}
+
 #[tauri::command]
 pub fn is_vault_setup(state: State<AppState>) -> bool {
-    let vault = state.vault.lock().unwrap();
-    vault.is_vault_setup()
+    state.vault.lock().map(|v| v.is_vault_setup()).unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn has_legacy_vault(state: State<AppState>) -> bool {
+    let has_v4 = state.vault.lock().map(|v| v.is_vault_setup()).unwrap_or(false);
+    !has_v4 && AppPaths::get_legacy_enc_path().exists()
 }
 
 #[tauri::command]
 pub fn is_vault_locked(state: State<AppState>) -> bool {
-    let vault = state.vault.lock().unwrap();
-    vault.is_locked()
+    state.is_locked()
 }
 
 #[tauri::command]
 pub fn setup_vault(password: String, state: State<AppState>) -> Result<String, String> {
-    let app_data = AppPaths::get_app_data_dir();
-    let sqlite_candidates = [
-        app_data.join("armoryvault.sqlite"),
-        app_data.join("armoryvault.db"),
-        app_data.join("armoryvault.sqlite3"),
-    ];
+    let conn = Connection::open_in_memory()
+        .map_err(|e| format!("Failed to create in-memory database: {}", e))?;
+    Database::init(&conn).map_err(|e| format!("Failed to initialize database schema: {}", e))?;
 
-    let mut initial_vault_json = r#"{"schemaVersion":2,"firearms":[],"ammo":[],"accessories":[],"components":[],"storage_locations":[]}"#.to_string();
-    let mut initial_act_log = r#"{"schemaVersion":1,"activity_log":[]}"#.to_string();
-    let mut initial_skus = r#"{"schemaVersion":1,"skus":{}}"#.to_string();
+    let initial_json = InventoryStore::export_vault_json(&conn)?;
+    let recovery_code = {
+        let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+        let code = vault.setup_vault(&password, &initial_json)?;
+        // Encrypt any pre-existing plaintext media files in photos/ or documents/.
+        MediaManager::encrypt_existing_plaintext_media(&vault);
+        code
+    };
+
+    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    *db_guard = Some(conn);
+    Ok(recovery_code)
+}
+
+/// One-way migration of an existing local legacy v2/v3 vault into the new v4 Argon2id format.
+/// Archives the legacy `.enc` files under `legacy_v3_archive/` and encrypts existing attachments.
+#[tauri::command]
+pub fn migrate_legacy_vault(
+    legacy_secret: String,
+    use_recovery_code: bool,
+    new_password: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let legacy_path = AppPaths::get_legacy_enc_path();
+    if !legacy_path.exists() {
+        return Err("No legacy v2/v3 vault file found to migrate".to_string());
+    }
 
     let mut conn = Connection::open_in_memory()
         .map_err(|e| format!("Failed to create in-memory database: {}", e))?;
     Database::init(&conn).map_err(|e| format!("Failed to initialize database schema: {}", e))?;
 
-    let mut had_existing_data = false;
+    merge_legacy_v2_v3_into_conn(&mut conn, &legacy_path, &legacy_secret, use_recovery_code)?;
+    let v4_json = InventoryStore::export_vault_json(&conn)?;
 
-    for candidate in &sqlite_candidates {
-        if candidate.exists() {
-            if let Ok(count) = Database::import_from_sqlite(&mut conn, candidate) {
-                if count > 0 {
-                    had_existing_data = true;
-                }
-            }
-            let _ = std::fs::remove_file(candidate);
+    let recovery_code = {
+        let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+        let code = vault.setup_vault(&new_password, &v4_json)?;
+        MediaManager::encrypt_existing_plaintext_media(&vault);
+        code
+    };
+
+    // Archive legacy `.enc` files instead of leaving active plaintext/legacy clutter.
+    let app_data = AppPaths::get_app_data_dir();
+    let archive_dir = app_data.join("legacy_v3_archive");
+    let _ = std::fs::create_dir_all(&archive_dir);
+    for fname in ["firearms_inventory.enc", "activity_log.enc", "skus_database.enc"] {
+        let src = app_data.join(fname);
+        if src.exists() {
+            let _ = std::fs::rename(&src, archive_dir.join(fname));
         }
     }
 
-    let json_candidate = app_data.join("firearms_inventory.json");
-    if json_candidate.exists() {
-        if let Ok(content) = std::fs::read_to_string(&json_candidate) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
-                if Database::import_legacy_json(&mut conn, &val).is_ok() {
-                    had_existing_data = true;
-                }
-            }
-        }
-        let _ = std::fs::remove_file(&json_candidate);
+    {
+        let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+        *db_guard = Some(conn);
     }
 
-    let csv_candidates = [
-        app_data.join("imported_records.csv"),
-        app_data.join("imported_records.tsv"),
-        app_data.join("imported_records.txt"),
-    ];
-    for candidate in &csv_candidates {
-        if candidate.exists() {
-            if let Ok(count) = Database::import_csv(&mut conn, candidate) {
-                if count > 0 {
-                    had_existing_data = true;
-                }
-            }
-            let _ = std::fs::remove_file(candidate);
-        }
-    }
-
-    if had_existing_data {
-        if let Ok(vj) = InventoryStore::export_vault_json(&conn) {
-            initial_vault_json = vj;
-        }
-        if let Ok(al) = InventoryStore::export_activity_log_json(&conn) {
-            initial_act_log = al;
-        }
-        if let Ok(sk) = InventoryStore::export_skus_json(&conn) {
-            initial_skus = sk;
-        }
-    }
-
-    let mut vault = state.vault.lock().unwrap();
-    let recovery_code = vault.setup_vault(&password, &initial_vault_json)?;
-
-    let _ = vault.encrypt_activity_log(&initial_act_log);
-    let _ = vault.encrypt_skus(&initial_skus);
-
-    // Purge any plaintext sqlite leftovers
-    let _ = std::fs::remove_file(app_data.join("armoryvault.sqlite-wal"));
-    let _ = std::fs::remove_file(app_data.join("armoryvault.sqlite-shm"));
-
-    let mut db_guard = state.db.lock().unwrap();
-    *db_guard = Some(conn);
+    let _ = crate::commands::system_commands::perform_auto_backup();
     Ok(recovery_code)
+}
+
+/// Imports records from any picked legacy v2/v3 `.enc` file into the currently unlocked v4 vault.
+#[tauri::command]
+pub fn import_legacy_vault_file(
+    file_path: String,
+    legacy_secret: String,
+    use_recovery_code: bool,
+    state: State<AppState>,
+) -> Result<Value, String> {
+    let path = PathBuf::from(&file_path);
+    if !path.exists() {
+        return Err("Selected legacy vault file not found".to_string());
+    }
+
+    state.with_db_mut(|conn| {
+        merge_legacy_v2_v3_into_conn(conn, &path, &legacy_secret, use_recovery_code)
+    })?;
+    state.flush_vault()?;
+
+    Ok(json!({
+        "success": true,
+        "message": "Legacy v2/v3 vault imported into your v4 encrypted vault."
+    }))
 }
 
 #[tauri::command]
 pub fn unlock_vault(password: String, state: State<AppState>) -> Result<bool, String> {
-    let mut vault = state.vault.lock().unwrap();
-    let decrypted_json = vault.unlock_vault(&password)?;
+    let decrypted_json = {
+        let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+        let json = vault.unlock_vault(&password)?;
+        MediaManager::encrypt_existing_plaintext_media(&vault);
+        json
+    };
 
-    let mut db_guard = state.db.lock().unwrap();
-    initialize_unlocked_state(&vault, &mut db_guard, &decrypted_json)?;
-
-    if let Some(ref conn) = *db_guard {
-        if let Ok(tok) = InventoryStore::get_or_create_vault_token(conn) {
-            *state.pairing_token.lock().unwrap() = Some(tok);
-        }
-    }
-
+    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    initialize_unlocked_state(&mut db_guard, &decrypted_json)?;
     Ok(true)
 }
 
 #[tauri::command]
 pub fn unlock_with_recovery_code(code: String, state: State<AppState>) -> Result<bool, String> {
-    let mut vault = state.vault.lock().unwrap();
-    let decrypted_json = vault.unlock_with_recovery_code(&code)?;
+    let decrypted_json = {
+        let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+        let json = vault.unlock_with_recovery_code(&code)?;
+        MediaManager::encrypt_existing_plaintext_media(&vault);
+        json
+    };
 
-    let mut db_guard = state.db.lock().unwrap();
-    initialize_unlocked_state(&vault, &mut db_guard, &decrypted_json)?;
-
-    if let Some(ref conn) = *db_guard {
-        if let Ok(tok) = InventoryStore::get_or_create_vault_token(conn) {
-            *state.pairing_token.lock().unwrap() = Some(tok);
-        }
-    }
-
+    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+    initialize_unlocked_state(&mut db_guard, &decrypted_json)?;
     Ok(true)
 }
 
@@ -356,195 +251,208 @@ pub fn change_password(
     new_password: String,
     regenerate_recovery_key: Option<bool>,
     state: State<AppState>,
-) -> Result<Option<String>, String> {
-    let mut vault = state.vault.lock().unwrap();
-    let res = vault.change_password(
+) -> Result<Value, String> {
+    let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+    let new_code = vault.change_password(
         &current_password,
         &new_password,
         regenerate_recovery_key.unwrap_or(false),
     )?;
-
-    // Re-encrypt decoupled stores with new active master key
-    drop(vault);
-    let _ = state.flush_activity_log();
-    let _ = state.flush_skus();
-
-    Ok(res)
+    Ok(json!({
+        "success": true,
+        "newRecoveryCode": new_code
+    }))
 }
 
 #[tauri::command]
-pub fn regenerate_recovery_key(current_password: String, state: State<AppState>) -> Result<String, String> {
-    let mut vault = state.vault.lock().unwrap();
-    vault.regenerate_recovery_key(&current_password)
+pub fn regenerate_recovery_key(
+    current_password: String,
+    state: State<AppState>,
+) -> Result<Value, String> {
+    let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+    let new_code = vault.regenerate_recovery_key(&current_password)?;
+    Ok(json!({
+        "success": true,
+        "newRecoveryCode": new_code
+    }))
 }
 
 #[tauri::command]
 pub fn lock_vault(state: State<AppState>) -> Result<(), String> {
-    // Flush all in-memory database tables (including paired_devices, sync_queue, kv_meta)
-    // to firearms_inventory.enc BEFORE dropping in-memory database!
-    if let Err(e) = state.flush_vault() {
-        eprintln!("[Vault] Warning: Failed to flush vault before locking: {}", e);
+    if !state.is_locked() {
+        let _ = state.flush_vault();
     }
-
-    // Drop in-memory database connection and pairing token immediately to zero memory
     if let Ok(mut db_guard) = state.db.lock() {
         *db_guard = None;
     }
-    if let Ok(mut pt_guard) = state.pairing_token.lock() {
-        *pt_guard = None;
+    if let Ok(mut vault) = state.vault.lock() {
+        vault.lock();
     }
-    let mut vault = state.vault.lock().unwrap();
-    vault.lock();
+    AppPaths::clear_temp_view_dir();
     Ok(())
 }
 
 #[tauri::command]
 pub fn get_recovery_code(state: State<AppState>) -> Option<String> {
-    let vault = state.vault.lock().unwrap();
-    vault.get_recovery_code()
+    state.vault.lock().ok().and_then(|v| v.get_recovery_code())
 }
 
-#[tauri::command]
-pub fn get_pairing_token(state: State<AppState>) -> String {
-    let mut pt = state.pairing_token.lock().unwrap();
-    if pt.is_none() {
-        let token_from_db = state
-            .with_db(|conn| crate::storage::InventoryStore::get_or_create_vault_token(conn).map_err(|e| e.to_string()))
-            .ok();
-        *pt = token_from_db.or_else(|| Some(hex::encode(rand::random::<[u8; 16]>())));
-    }
-    pt.clone().unwrap()
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::InventoryStore;
 
-#[tauri::command]
-pub fn revoke_pairing_token(state: State<AppState>) -> bool {
-    let new_token = hex::encode(rand::random::<[u8; 16]>());
-    let _ = state.with_db(|conn| crate::storage::InventoryStore::set_vault_pairing_token(conn, &new_token).map_err(|e| e.to_string()));
-    let _ = state.flush_vault();
-    let mut pt = state.pairing_token.lock().unwrap();
-    *pt = Some(new_token);
-    true
-}
+    #[test]
+    fn test_app_state_full_crud_flush_lock_and_reload_persistence() {
+        let base = std::env::temp_dir().join(format!("av_state_test_{}", rand::random::<u64>()));
+        std::fs::create_dir_all(&base).unwrap();
+        let vault_path = base.join("armoryvault.v4.enc");
 
-#[tauri::command]
-pub fn get_pairing_info(state: State<AppState>) -> serde_json::Value {
-    let mut candidates: Vec<serde_json::Value> = Vec::new();
-
-    if let Ok(netifas) = local_ip_address::list_afinet_netifas() {
-        for (name, ip) in netifas {
-            if let std::net::IpAddr::V4(ipv4) = ip {
-                if !ipv4.is_loopback() {
-                    let addr = ipv4.to_string();
-                    let lower_name = name.to_lowercase();
-                    let is_virtual = lower_name.starts_with("utun")
-                        || lower_name.starts_with("tun")
-                        || lower_name.starts_with("tap")
-                        || lower_name.starts_with("awdl")
-                        || lower_name.starts_with("llw")
-                        || lower_name.starts_with("bridge")
-                        || lower_name.starts_with("docker")
-                        || lower_name.starts_with("veth")
-                        || lower_name.starts_with("tailscale")
-                        || lower_name.starts_with("virbr")
-                        || lower_name.starts_with("vmnet")
-                        || lower_name.starts_with("vboxnet");
-
-                    let mut score: i32 = 0;
-                    if addr.starts_with("192.168.") {
-                        score += 100;
-                    } else if addr.starts_with("10.") {
-                        score += 80;
-                    } else if addr.starts_with("172.") {
-                        score += 70;
-                    } else {
-                        score += 10;
-                    }
-
-                    if lower_name.starts_with("en")
-                        || lower_name.starts_with("eth")
-                        || lower_name.starts_with("wlan")
-                        || lower_name.starts_with("wi-fi")
-                        || lower_name.starts_with("ethernet")
-                    {
-                        score += 50;
-                    }
-
-                    if is_virtual {
-                        score -= 200;
-                    }
-
-                    candidates.push(serde_json::json!({
-                        "name": name,
-                        "address": addr,
-                        "score": score,
-                        "isVirtual": is_virtual
-                    }));
-                }
-            }
+        let state = AppState::new(vault_path.clone());
+        let conn = Connection::open_in_memory().unwrap();
+        Database::init(&conn).unwrap();
+        let initial_json = InventoryStore::export_vault_json(&conn).unwrap();
+        {
+            let mut vault = state.vault.lock().unwrap();
+            vault.setup_vault("FullTestPass123!", &initial_json).unwrap();
         }
-    }
+        *state.db.lock().unwrap() = Some(conn);
 
-    candidates.sort_by(|a, b| {
-        let score_b = b["score"].as_i64().unwrap_or(0);
-        let score_a = a["score"].as_i64().unwrap_or(0);
-        score_b.cmp(&score_a)
-    });
+        // Exercise CRUD across collections + config + custom schedule presets.
+        state
+            .with_db(|conn| {
+                let fid = InventoryStore::insert_firearm(
+                    conn,
+                    json!({
+                        "make": "CZ",
+                        "model": "Shadow 2",
+                        "serial": "CZ-99881",
+                        "caliber": "9mm Luger",
+                        "type": "Handgun",
+                        "purchase_price": 1299.0
+                    }),
+                )
+                .map_err(|e| e.to_string())?;
+                assert!(fid > 0);
+                InventoryStore::insert_ammo(
+                    conn,
+                    json!({
+                        "brand": "Federal",
+                        "caliber": "9mm Luger",
+                        "grain": 124,
+                        "count": 1000
+                    }),
+                )
+                .map_err(|e| e.to_string())?;
+                InventoryStore::insert_component(
+                    conn,
+                    json!({
+                        "type": "Powder",
+                        "brand": "Hodgdon",
+                        "model": "CFE Pistol",
+                        "quantity": 1.0,
+                        "weightUnit": "lbs"
+                    }),
+                )
+                .map_err(|e| e.to_string())?;
+                InventoryStore::insert_accessory(
+                    conn,
+                    json!({
+                        "name": "Trijicon SRO",
+                        "category": "Optic",
+                        "quantity": 1,
+                        "mounts": [{ "firearmId": fid, "quantity": 1 }]
+                    }),
+                )
+                .map_err(|e| e.to_string())?;
+                let mut skus = serde_json::Map::new();
+                skus.insert(
+                    "029465088828".to_string(),
+                    json!({ "brand": "Federal", "caliber": "9mm Luger", "grain": 124 }),
+                );
+                InventoryStore::save_skus(conn, skus).map_err(|e| e.to_string())?;
+                InventoryStore::insert_activity_log(
+                    conn,
+                    json!({ "timestamp": "2026-11-28T19:00:00Z", "action": "ADD_FIREARM", "details": "CZ Shadow 2" }),
+                )
+                .map_err(|e| e.to_string())?;
+                InventoryStore::save_storage_location(
+                    conn,
+                    json!({ "name": "Primary Safe", "type": "Safe", "capacity": 12 }),
+                )
+                .map_err(|e| e.to_string())?;
+                InventoryStore::set_config(conn, "currency", &json!("USD"))
+                    .map_err(|e| e.to_string())?;
+                InventoryStore::save_custom_schedule_presets(
+                    conn,
+                    json!([{ "id": "custom_1", "name": "Bolt Inspection", "intervalRounds": 500 }]),
+                )?;
+                Ok(())
+            })
+            .unwrap();
 
-    let primary_ip = candidates
-        .iter()
-        .find(|c| !c["isVirtual"].as_bool().unwrap_or(false))
-        .and_then(|c| c["address"].as_str())
-        .map(|s| s.to_string())
-        .or_else(|| {
-            local_ip_address::local_ip()
-                .map(|ip| ip.to_string())
-                .ok()
-        })
-        .unwrap_or_else(|| "127.0.0.1".to_string());
+        state.flush_vault().unwrap();
 
-    let fallback_ips: Vec<String> = candidates
-        .iter()
-        .filter(|c| {
-            !c["isVirtual"].as_bool().unwrap_or(false)
-                && c["address"].as_str() != Some(&primary_ip)
-        })
-        .filter_map(|c| c["address"].as_str().map(|s| s.to_string()))
-        .collect();
+        // Lock and verify memory is cleared.
+        *state.db.lock().unwrap() = None;
+        state.vault.lock().unwrap().lock();
+        assert!(state.is_locked());
+        assert!(state.with_db(|_| Ok(())).is_err());
 
-    let token = {
-        let mut pt = state.pairing_token.lock().unwrap();
-        if pt.is_none() {
-            *pt = Some(hex::encode(rand::random::<[u8; 16]>()));
+        // Reload in a brand-new AppState from disk and verify every record & config persisted.
+        let reloaded = AppState::new(vault_path);
+        let decrypted = reloaded
+            .vault
+            .lock()
+            .unwrap()
+            .unlock_vault("FullTestPass123!")
+            .unwrap();
+        {
+            let mut db_guard = reloaded.db.lock().unwrap();
+            initialize_unlocked_state(&mut db_guard, &decrypted).unwrap();
         }
-        pt.clone().unwrap()
-    };
 
-    let hostname = std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "Desktop".to_string());
+        reloaded
+            .with_db(|conn| {
+                let firearms = InventoryStore::get_firearms(conn).map_err(|e| e.to_string())?;
+                assert_eq!(firearms.len(), 1);
+                assert_eq!(firearms[0]["serial"], "CZ-99881");
 
-    let port = 3456;
-    let token_param = format!("&token={}", token);
-    let fallbacks_param = if !fallback_ips.is_empty() {
-        format!("&fallbacks={}", fallback_ips.join(","))
-    } else {
-        String::new()
-    };
-    let host_param = format!("&host={}", hostname);
+                let ammo = InventoryStore::get_ammo(conn).map_err(|e| e.to_string())?;
+                assert_eq!(ammo.len(), 1);
+                assert_eq!(ammo[0]["count"], 1000);
 
-    let qr_data = format!(
-        "armoryvault://sync?ip={}&port={}{}{}{}",
-        primary_ip, port, token_param, fallbacks_param, host_param
-    );
+                let comps = InventoryStore::get_components(conn).map_err(|e| e.to_string())?;
+                assert_eq!(comps.len(), 1);
+                assert_eq!(comps[0]["model"], "CFE Pistol");
 
-    serde_json::json!({
-        "primaryIp": primary_ip,
-        "fallbackIps": fallback_ips,
-        "hostname": hostname,
-        "port": port,
-        "token": token,
-        "qrData": qr_data,
-        "interfaces": candidates
-    })
+                let accs = InventoryStore::get_accessories(conn).map_err(|e| e.to_string())?;
+                assert_eq!(accs.len(), 1);
+                assert_eq!(accs[0]["name"], "Trijicon SRO");
+
+                let skus = InventoryStore::get_skus(conn).map_err(|e| e.to_string())?;
+                assert_eq!(skus.len(), 1);
+                assert_eq!(skus["029465088828"]["brand"], "Federal");
+
+                let logs = InventoryStore::get_activity_log(conn).map_err(|e| e.to_string())?;
+                assert_eq!(logs.len(), 1);
+                assert_eq!(logs[0]["action"], "ADD_FIREARM");
+
+                let locs = InventoryStore::get_storage_locations(conn).map_err(|e| e.to_string())?;
+                assert_eq!(locs.len(), 1);
+                assert_eq!(locs[0]["name"], "Primary Safe");
+
+                let currency =
+                    InventoryStore::get_config(conn, "currency").map_err(|e| e.to_string())?;
+                assert_eq!(currency, Some(json!("USD")));
+
+                let presets = InventoryStore::get_custom_schedule_presets(conn)?;
+                assert_eq!(presets.as_array().unwrap().len(), 1);
+                assert_eq!(presets[0]["name"], "Bolt Inspection");
+                Ok(())
+            })
+            .unwrap();
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
-

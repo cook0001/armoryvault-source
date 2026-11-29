@@ -1,7 +1,7 @@
 /**
  * Formats image paths into local-file:// URIs with optional thumbnail query parameters.
- * When isThumb is true, requests ?thumb=1 which instructs the Electron main process
- * to serve the sharp-generated WebP/JPEG thumbnail instead of decoding the multi-megabyte original.
+ * When isThumb is true, requests ?thumb=1 so the Rust protocol handler serves the
+ * encrypted thumbnail instead of decrypting the full-resolution image.
  */
 export const getLocalImageUrl = (path?: string | null, isThumb = false): string => {
   if (!path) return '';

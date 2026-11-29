@@ -2,32 +2,27 @@
  * @vitest-environment jsdom
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { DEFAULT_THEME_CONFIG, THEME_STORAGE_KEY } from '@/utils/themeEngine';
+import { THEME_STORAGE_KEY } from '@/utils/themeEngine';
 import { SettingsModal } from './SettingsModal';
 
-describe('SettingsModal - Appearance & Personalization', () => {
+describe('SettingsModal - Appearance & Navigation', () => {
   beforeEach(() => {
     localStorage.clear();
-    document.documentElement.removeAttribute('data-accent');
-    document.documentElement.removeAttribute('data-canvas');
+    document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-density');
-    document.documentElement.removeAttribute('data-radius');
-    document.documentElement.removeAttribute('data-font');
-    document.documentElement.removeAttribute('data-font-scale');
     document.documentElement.removeAttribute('data-privacy');
 
     window.api = {
       ...window.api,
       getBackupFolder: vi.fn().mockResolvedValue(null),
       getConfig: vi.fn().mockResolvedValue(null),
-      setConfig: vi.fn().mockResolvedValue(true),
+      setConfig: vi.fn().mockResolvedValue(undefined),
     } as any;
   });
 
-  test('renders the Appearance & Personalization section with preset palettes', async () => {
+  test('renders lean Appearance & Navigation controls', () => {
     render(
       <SettingsModal
         isOpen={true}
@@ -37,18 +32,17 @@ describe('SettingsModal - Appearance & Personalization', () => {
       />
     );
 
-    expect(screen.getByText('Appearance & Personalization')).toBeDefined();
-    expect(screen.getByText('Tactical Accent Palettes')).toBeDefined();
-    expect(screen.getByText('Tactical Blue')).toBeDefined();
-    expect(screen.getByText('OD / Ranger Green')).toBeDefined();
-    expect(screen.getByText('Flat Dark Earth / Coyote')).toBeDefined();
-    expect(screen.getByText('Night Vision Crimson')).toBeDefined();
-    expect(screen.getByText('Stealth Gunmetal')).toBeDefined();
-    expect(screen.getByText('Desert Sand')).toBeDefined();
-    expect(screen.getByText('Cyber Violet')).toBeDefined();
+    expect(screen.getByText('Appearance & Navigation')).toBeDefined();
+    expect(screen.getByText('Dark')).toBeDefined();
+    expect(screen.getByText('Light')).toBeDefined();
+    expect(screen.getByText('Comfortable')).toBeDefined();
+    expect(screen.getByText('Compact')).toBeDefined();
+    expect(screen.getByText('Sidebar Sections')).toBeDefined();
+    expect(screen.getByLabelText(/ATF Bound Book/i)).toBeDefined();
+    expect(screen.getByLabelText(/NFA Tracker/i)).toBeDefined();
   });
 
-  test('clicking preset accent updates localStorage and document attributes', async () => {
+  test('switching theme mode and density updates localStorage and document attributes', () => {
     render(
       <SettingsModal
         isOpen={true}
@@ -58,57 +52,17 @@ describe('SettingsModal - Appearance & Personalization', () => {
       />
     );
 
-    const greenBtn = screen.getByText('OD / Ranger Green');
-    fireEvent.click(greenBtn);
+    fireEvent.click(screen.getByText('Light'));
+    fireEvent.click(screen.getByText('Compact'));
 
     const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
-    expect(stored.accent).toBe('green');
-    expect(document.documentElement.getAttribute('data-accent')).toBe('green');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#22c55e');
-  });
-
-  test('clicking canvas background option sets data-canvas attribute', async () => {
-    render(
-      <SettingsModal
-        isOpen={true}
-        onClose={() => {}}
-        onOpenChangePassword={() => {}}
-        onOpenRecoveryKey={() => {}}
-      />
-    );
-
-    const oledBtn = screen.getByText('OLED Pure Black');
-    fireEvent.click(oledBtn);
-
-    const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
-    expect(stored.canvas).toBe('oled');
-    expect(document.documentElement.getAttribute('data-canvas')).toBe('oled');
-  });
-
-  test('clicking UI density and corner geometry updates attributes', async () => {
-    render(
-      <SettingsModal
-        isOpen={true}
-        onClose={() => {}}
-        onOpenChangePassword={() => {}}
-        onOpenRecoveryKey={() => {}}
-      />
-    );
-
-    const compactBtn = screen.getByText('Compact');
-    fireEvent.click(compactBtn);
-
-    const sharpBtn = screen.getByText('Tactical (3px)');
-    fireEvent.click(sharpBtn);
-
-    const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
+    expect(stored.mode).toBe('light');
     expect(stored.density).toBe('compact');
-    expect(stored.radius).toBe('sharp');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(document.documentElement.getAttribute('data-density')).toBe('compact');
-    expect(document.documentElement.getAttribute('data-radius')).toBe('sharp');
   });
 
-  test('toggling Discretion Shield updates privacy mode and button label', async () => {
+  test('toggling Privacy Mode updates data-privacy and button label', () => {
     render(
       <SettingsModal
         isOpen={true}
@@ -118,16 +72,15 @@ describe('SettingsModal - Appearance & Personalization', () => {
       />
     );
 
-    const shieldBtn = screen.getByText('Enable Shield');
-    fireEvent.click(shieldBtn);
+    fireEvent.click(screen.getByText('Disabled'));
 
     const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
     expect(stored.privacyMode).toBe(true);
     expect(document.documentElement.getAttribute('data-privacy')).toBe('true');
-    expect(screen.getByText('Shield Enabled')).toBeDefined();
+    expect(screen.getByText('Enabled')).toBeDefined();
   });
 
-  test('expanding widget manager allows toggling individual micro-widgets', async () => {
+  test('toggling optional sidebar sections persists section visibility', () => {
     render(
       <SettingsModal
         isOpen={true}
@@ -137,22 +90,16 @@ describe('SettingsModal - Appearance & Personalization', () => {
       />
     );
 
-    const accordionBtn = screen.getByText('Modular Widget Visibility Manager');
-    fireEvent.click(accordionBtn);
+    const nfaCheckbox = screen.getByLabelText(/NFA Tracker/i) as HTMLInputElement;
+    expect(nfaCheckbox.checked).toBe(true);
 
-    expect(screen.getByText('Command Bar Metrics (Top 5 Stats)')).toBeDefined();
-    expect(screen.getByText('Firearms Count')).toBeDefined();
-
-    const firearmsCheck = screen.getByLabelText('Firearms Count') as HTMLInputElement;
-    expect(firearmsCheck.checked).toBe(true);
-
-    fireEvent.click(firearmsCheck);
+    fireEvent.click(nfaCheckbox);
 
     const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
-    expect(stored.widgets.statFirearms).toBe(false);
+    expect(stored.sections.nfa).toBe(false);
   });
 
-  test('Reset Defaults restores original theme configuration', async () => {
+  test('Reset Defaults restores dark comfortable theme and all sections enabled', () => {
     window.confirm = vi.fn().mockReturnValue(true);
 
     render(
@@ -164,16 +111,14 @@ describe('SettingsModal - Appearance & Personalization', () => {
       />
     );
 
-    // Change to violet
-    fireEvent.click(screen.getByText('Cyber Violet'));
-    expect(document.documentElement.getAttribute('data-accent')).toBe('violet');
+    fireEvent.click(screen.getByText('Light'));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
-    // Click reset
     fireEvent.click(screen.getByText('Reset Defaults'));
 
     expect(window.confirm).toHaveBeenCalled();
     const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
-    expect(stored.accent).toBe('blue');
-    expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
+    expect(stored.mode).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 });

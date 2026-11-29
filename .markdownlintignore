@@ -1,7 +1,6 @@
 # Non-markdown and plaintext documentation files
 LICENSE
 LICENSE*
-VersionControl
 *.txt
 *.log
 *.csv
@@ -11,4 +10,3 @@ node_modules/
 target/
 src-tauri/target/
 dist/
-dist-electron/

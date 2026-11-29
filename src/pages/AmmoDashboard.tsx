@@ -46,7 +46,6 @@ import { ReloadingComponentModal } from '../components/modals/ReloadingComponent
 import { StorageBadge, StorageLocationSelect } from '../components/StorageBadge';
 import { useUndoToast } from '../components/UndoToast';
 import { useVaultData } from '../context/VaultDataContext';
-import { useModules } from '../modules/registry/ModuleContext';
 import { Ammo, ReloadingComponent, StorageLocation } from '../types';
 import { parseBarcodeData } from '../utils/BarcodeEngine';
 import {
@@ -114,7 +113,6 @@ export const AmmoDashboard = () => {
   const { showUndo } = useUndoToast();
   const location = useLocation();
   const navigate = useNavigate();
-  const { isInstalled, openModuleCenter } = useModules();
 
   // Primary State
   const {
@@ -147,17 +145,11 @@ export const AmmoDashboard = () => {
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => getStoredTheme());
   const [metricVisibility, setMetricVisibility] = useState<MetricVisibility>(() => {
-    const stored = getStoredTheme();
     try {
       const saved = localStorage.getItem('armoryvault_ammo_metrics');
-      const base = saved
+      return saved
         ? { ...DEFAULT_METRIC_VISIBILITY, ...JSON.parse(saved) }
         : DEFAULT_METRIC_VISIBILITY;
-      return {
-        ...base,
-        ammoValue: stored.widgets.ammoValuation ?? base.ammoValue,
-        lowStockHealth: stored.widgets.ammoLowStockAlert ?? base.lowStockHealth,
-      };
     } catch {
       return DEFAULT_METRIC_VISIBILITY;
     }
@@ -168,11 +160,6 @@ export const AmmoDashboard = () => {
       const custom = e as CustomEvent<ThemeConfig>;
       if (custom.detail) {
         setThemeConfig(custom.detail);
-        setMetricVisibility((prev) => ({
-          ...prev,
-          ammoValue: custom.detail.widgets.ammoValuation,
-          lowStockHealth: custom.detail.widgets.ammoLowStockAlert,
-        }));
       }
     };
     window.addEventListener('armoryvault-theme-change', handleThemeChange);
@@ -223,15 +210,9 @@ export const AmmoDashboard = () => {
 
   useEffect(() => {
     loadData(false);
-    let unsubscribe: (() => void) | undefined;
-    if (window.api?.onSyncReceived) {
-      unsubscribe = window.api.onSyncReceived(() => {
-        loadData(true);
-      });
-    }
-    return () => {
-      if (unsubscribe) unsubscribe();
-    };
+    const handleReload = () => loadData(true);
+    window.addEventListener('armoryvault-reload', handleReload);
+    return () => window.removeEventListener('armoryvault-reload', handleReload);
   }, []);
 
   // Handle location query or openAddModal
@@ -638,10 +619,6 @@ export const AmmoDashboard = () => {
             savedId = Math.max(...fresh.map((a: any) => a.id || 0));
           }
         }
-      }
-
-      if (location.state && (location.state as any).syncItemId) {
-        await window.api.removeSyncItem((location.state as any).syncItemId);
       }
     }
 
@@ -1451,7 +1428,7 @@ export const AmmoDashboard = () => {
           <span>Live Ammunition ({totalAmmoCount.toLocaleString()} rds)</span>
         </button>
 
-        {isInstalled('reloading') ? (
+        {themeConfig.sections.reloading && (
           <>
             <button
               onClick={() => {
@@ -1459,14 +1436,6 @@ export const AmmoDashboard = () => {
                 setSelectedFilterChip('all');
               }}
               className={`btn-secondary ${activeDepotView === 'reloading' ? 'active' : ''}`}
-              style={{
-                padding: '0.5rem 1.15rem',
-                fontSize: '0.9rem',
-                background:
-                  activeDepotView === 'reloading' ? 'rgba(168, 85, 247, 0.2)' : 'transparent',
-                borderColor: activeDepotView === 'reloading' ? '#c084fc' : 'var(--border-light)',
-                color: activeDepotView === 'reloading' ? '#c084fc' : 'var(--text-secondary)',
-              }}
             >
               <FlaskConical size={16} />
               <span>Reloading Supplies ({components.length} Items)</span>
@@ -1478,35 +1447,11 @@ export const AmmoDashboard = () => {
                 setSelectedFilterChip('all');
               }}
               className={`btn-secondary ${activeDepotView === 'combined' ? 'active' : ''}`}
-              style={{
-                padding: '0.5rem 1.15rem',
-                fontSize: '0.9rem',
-                background:
-                  activeDepotView === 'combined' ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                borderColor:
-                  activeDepotView === 'combined' ? 'var(--accent-emerald)' : 'var(--border-light)',
-                color: activeDepotView === 'combined' ? '#34d399' : 'var(--text-secondary)',
-              }}
             >
               <Layers size={16} />
               <span>Combined Overview</span>
             </button>
           </>
-        ) : (
-          <button
-            onClick={() => openModuleCenter('reloading')}
-            className="btn-secondary"
-            style={{
-              padding: '0.5rem 1rem',
-              fontSize: '0.85rem',
-              color: 'var(--text-secondary)',
-              borderStyle: 'dashed',
-            }}
-            title="Install Reloading Workbench module to track powder, primers, brass & bullets"
-          >
-            <FlaskConical size={15} />
-            <span>+ Add Reloading Supplies Module</span>
-          </button>
         )}
       </div>
 
@@ -2614,10 +2559,6 @@ export const AmmoDashboard = () => {
                   savedId = Math.max(...fresh.map((a: any) => a.id || 0));
                 }
               }
-            }
-
-            if (location.state && (location.state as any).syncItemId) {
-              await window.api.removeSyncItem((location.state as any).syncItemId);
             }
           }
 

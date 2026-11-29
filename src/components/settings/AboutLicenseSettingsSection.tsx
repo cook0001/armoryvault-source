@@ -1,6 +1,6 @@
-import { FileText, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import React from 'react';
-import { EULA_METADATA } from '@/constants/eula';
+import { LICENSE_METADATA } from '@/constants/eula';
 
 interface AboutLicenseSettingsSectionProps {
   onOpenLicenseModal: () => void;
@@ -15,32 +15,29 @@ export const AboutLicenseSettingsSection: React.FC<AboutLicenseSettingsSectionPr
     <div className="settings-section-card">
       <div className="settings-section-header">
         <ShieldCheck size={18} className="settings-section-icon" />
-        <h3 className="settings-section-title">Legal, Licensing & Software Updates</h3>
+        <h3 className="settings-section-title">License &amp; Updates</h3>
       </div>
       <p className="settings-section-desc">
-        ArmoryVault is proprietary freeware provided free of charge for personal firearms inventory, reloading management, and ballistics calculations. Your database is encrypted locally and remains 100% your private property.
+        ArmoryVault is open-source desktop software under the BSD 3-Clause License. Vault records
+        and attachments are encrypted locally with Argon2id and AES-256-GCM.
       </p>
 
       <div className="settings-about-metadata-card">
         <div className="settings-about-row">
-          <span className="settings-about-label">Distribution Model:</span>
-          <span className="badge badge-accent">Proprietary Freeware</span>
+          <span className="settings-about-label">License</span>
+          <span>{LICENSE_METADATA.licenseName}</span>
         </div>
         <div className="settings-about-row">
-          <span className="settings-about-label">Personal Use:</span>
-          <span className="settings-about-val-green">100% Free of Charge</span>
+          <span className="settings-about-label">Storage Security</span>
+          <span>Argon2id + AES-256-GCM (v4 vault &amp; encrypted attachments)</span>
         </div>
         <div className="settings-about-row">
-          <span className="settings-about-label">Privacy Standard:</span>
-          <span className="settings-about-val-cyan">Air-Gapped &bull; Zero Telemetry</span>
+          <span className="settings-about-label">Network Policy</span>
+          <span>Offline by default; manual GitHub update checks &amp; UPC lookups only</span>
         </div>
         <div className="settings-about-row">
-          <span className="settings-about-label">Update Channel:</span>
-          <span className="settings-about-val-green">Minisign (Ed25519) OTA</span>
-        </div>
-        <div className="settings-about-row">
-          <span className="settings-about-label">Copyright:</span>
-          <span className="settings-about-val-muted">{EULA_METADATA.copyright}</span>
+          <span className="settings-about-label">Copyright</span>
+          <span className="settings-about-val-muted">{LICENSE_METADATA.copyright}</span>
         </div>
       </div>
 
@@ -50,8 +47,8 @@ export const AboutLicenseSettingsSection: React.FC<AboutLicenseSettingsSectionPr
           className="btn-primary settings-btn-inner"
           onClick={onCheckForUpdates}
         >
-          <Sparkles size={16} />
-          <span>Check for Software Updates</span>
+          <RefreshCw size={16} />
+          <span>Check for Updates</span>
         </button>
         <button
           type="button"
@@ -59,7 +56,7 @@ export const AboutLicenseSettingsSection: React.FC<AboutLicenseSettingsSectionPr
           onClick={onOpenLicenseModal}
         >
           <FileText size={16} />
-          <span>View License Agreement (EULA)</span>
+          <span>View License &amp; Notices</span>
         </button>
       </div>
     </div>

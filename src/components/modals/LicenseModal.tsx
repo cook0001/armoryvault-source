@@ -1,7 +1,7 @@
-import { Check, Copy, FileText, Lock, ShieldCheck, X } from 'lucide-react';
+import { Check, Copy, FileText, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EULA_METADATA, EULA_SECTIONS } from '@/constants/eula';
+import { LICENSE_METADATA, LICENSE_SECTIONS } from '@/constants/eula';
 
 interface LicenseModalProps {
   isOpen: boolean;
@@ -13,15 +13,12 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ isOpen, onClose }) =
 
   if (!isOpen) return null;
 
-  const handleCopyFullEula = () => {
+  const handleCopyLicense = () => {
     const fullText = [
-      'ARMORYVAULT END USER LICENSE AGREEMENT (EULA)',
-      EULA_METADATA.licenseModel,
-      EULA_METADATA.copyright,
+      `ArmoryVault — ${LICENSE_METADATA.licenseName}`,
+      LICENSE_METADATA.copyright,
       '',
-      EULA_METADATA.summary,
-      '',
-      ...EULA_SECTIONS.map((s) => `${s.title}\n${s.content}\n`),
+      ...LICENSE_SECTIONS.map((s) => `${s.title}\n${s.content}\n`),
     ].join('\n');
 
     navigator.clipboard.writeText(fullText);
@@ -37,16 +34,15 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ isOpen, onClose }) =
         role="dialog"
         aria-labelledby="license-dialog-title"
       >
-        {/* Header */}
         <div className="settings-modal-header">
           <div className="settings-modal-title-wrap">
-            <FileText className="settings-modal-icon text-accent" size={24} />
+            <FileText className="settings-modal-icon text-accent" size={20} />
             <div>
               <h2 id="license-dialog-title" className="settings-modal-heading">
-                End User License Agreement (EULA)
+                License &amp; Safety Notices
               </h2>
               <div className="settings-modal-subheading">
-                {EULA_METADATA.licenseModel} &bull; {EULA_METADATA.copyright}
+                {LICENSE_METADATA.licenseName} &bull; {LICENSE_METADATA.copyright}
               </div>
             </div>
           </div>
@@ -60,30 +56,9 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ isOpen, onClose }) =
           </button>
         </div>
 
-        {/* Highlights Bar */}
-        <div className="license-highlight-bar">
-          <div className="license-highlight-pill">
-            <ShieldCheck size={14} className="text-emerald-400" />
-            <span>100% Free for Personal Use</span>
-          </div>
-          <div className="license-highlight-pill">
-            <Lock size={14} className="text-cyan-400" />
-            <span>Air-Gapped &bull; Zero Telemetry</span>
-          </div>
-          <div className="license-highlight-pill">
-            <ShieldCheck size={14} className="text-blue-400" />
-            <span>100% Local Data Ownership</span>
-          </div>
-        </div>
-
-        {/* Scrollable EULA Body */}
         <div className="license-body-scroll">
-          <div className="license-preamble-box">
-            <p className="license-preamble-text">{EULA_METADATA.summary}</p>
-          </div>
-
           <div className="license-sections-container">
-            {EULA_SECTIONS.map((sec) => (
+            {LICENSE_SECTIONS.map((sec) => (
               <div key={sec.title} className="license-section-block">
                 <h4 className="license-section-heading">{sec.title}</h4>
                 <p className="license-section-text">{sec.content}</p>
@@ -92,15 +67,14 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ isOpen, onClose }) =
           </div>
         </div>
 
-        {/* Footer Actions */}
         <div className="modal-actions license-footer-actions">
           <button
             type="button"
             className="btn-secondary license-copy-btn"
-            onClick={handleCopyFullEula}
+            onClick={handleCopyLicense}
           >
-            {copied ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
-            <span>{copied ? 'Copied Full EULA' : 'Copy Full Agreement'}</span>
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            <span>{copied ? 'Copied License' : 'Copy License Text'}</span>
           </button>
           <button type="button" className="btn-primary" onClick={onClose}>
             Close

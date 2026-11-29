@@ -55,14 +55,7 @@ import {
   getStorageTypeTheme,
 } from '../utils/StorageSync';
 import { buildStorageIndex } from '../utils/storageIndex';
-import {
-  GridDensity,
-  getStoredTheme,
-  maskValue,
-  saveTheme,
-  ThemeConfig,
-  WidgetVisibilityConfig,
-} from '../utils/themeEngine';
+import { getStoredTheme, maskValue, type ThemeConfig } from '../utils/themeEngine';
 
 type SortKey = 'make' | 'model' | 'caliber' | 'serial_number' | 'rounds' | 'status';
 type SortDir = 'asc' | 'desc';
@@ -108,7 +101,11 @@ export const Dashboard = () => {
     return (localStorage.getItem('armoryvault_dashboard_view') as 'grid' | 'table') || 'grid';
   });
 
-  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [showCollectionAnalytics, setShowCollectionAnalytics] = useState(false);
+  const [showStorageValuations, setShowStorageValuations] = useState<boolean>(() => {
+    const stored = localStorage.getItem('armoryvault_storage_valuations');
+    return stored !== null ? stored !== 'false' : true;
+  });
   const [isExportingBinder, setIsExportingBinder] = useState(false);
 
   const navigate = useNavigate();
@@ -201,14 +198,14 @@ export const Dashboard = () => {
             0,
           notes: f.notes || '',
         })),
+        accessories,
+        ammo: ammoList,
         nfa_items: nfaItems,
       };
 
       const res = await window.api.generateArmoryBinder(payload);
       if (res) {
-        alert(
-          'Armory Insurance & Appraisal Binder successfully compiled via Typst and saved to your Documents!'
-        );
+        alert('Armory Insurance & Appraisal Binder PDF saved successfully.');
       }
     } catch (err: any) {
       console.error('Error generating insurance binder:', err);
@@ -259,14 +256,12 @@ export const Dashboard = () => {
       setStorageLocations(locsData || []);
 
       if (window.api.getConfig) {
-        const cfg = await window.api.getConfig('theme_config');
-        if (cfg) {
-          setThemeConfig((prev) => ({
-            ...prev,
-            ...cfg,
-            widgets: { ...prev.widgets, ...(cfg.widgets || {}) },
-          }));
-        }
+        const [showAnalytics, showVals] = await Promise.all([
+          window.api.getConfig('showCollectionAnalytics'),
+          window.api.getConfig('showStorageValuations'),
+        ]);
+        if (typeof showAnalytics === 'boolean') setShowCollectionAnalytics(showAnalytics);
+        if (typeof showVals === 'boolean') setShowStorageValuations(showVals);
       }
     }
   };
@@ -276,42 +271,13 @@ export const Dashboard = () => {
     localStorage.setItem('armoryvault_dashboard_view', mode);
   };
 
-  const handleToggleWidget = async (key: keyof WidgetVisibilityConfig) => {
-    const updated = {
-      ...themeConfig.widgets,
-      [key]: !themeConfig.widgets[key],
-    };
-    const next = await saveTheme({ widgets: updated });
-    setThemeConfig(next);
-  };
-
-  const handleSetGridDensity = async (gridDensity: GridDensity) => {
-    const next = await saveTheme({ gridDensity });
-    setThemeConfig(next);
-  };
-
-  const handleResetWidgets = async () => {
-    const next = await saveTheme({
-      widgets: {
-        ...themeConfig.widgets,
-        statFirearms: true,
-        statAmmo: true,
-        statRounds: true,
-        statValuation: true,
-        statService: true,
-        collectionAnalytics: true,
-        storageOverview: true,
-        storageValuations: true,
-        categoryChips: true,
-        exportBinder: true,
-        wearGauges: true,
-        mountedAccessories: true,
-        telemetryStrip: true,
-        storageBadges: true,
-        showThumbnails: true,
-      },
-    });
-    setThemeConfig(next);
+  const handleToggleStorageValuations = () => {
+    const next = !showStorageValuations;
+    setShowStorageValuations(next);
+    localStorage.setItem('armoryvault_storage_valuations', String(next));
+    if (window.api?.setConfig) {
+      void window.api.setConfig('showStorageValuations', next);
+    }
   };
 
   // Image URI helper with thumbnail support
@@ -628,335 +594,20 @@ export const Dashboard = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {themeConfig.widgets.exportBinder && (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleExportInsuranceBinder}
-              disabled={isExportingBinder}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.85rem',
-                background: 'linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)',
-                border: '1px solid rgba(59, 130, 246, 0.4)',
-              }}
-              title="Export Full Armory Insurance & Appraisal Binder (Typst PDF)"
-            >
-              <FileText size={15} color="#60a5fa" />
-              <span>{isExportingBinder ? 'Compiling...' : 'Export Insurance Binder (PDF)'}</span>
-            </button>
-          )}
-
-          {/* Customize Dashboard Widgets Dropdown */}
-          <div className="customize-metrics-wrap">
-            <button
-              className="btn-secondary"
-              onClick={() => setIsCustomizeOpen(!isCustomizeOpen)}
-              title="Customize Dashboard Layout & Widgets"
-              style={{
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.85rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-              }}
-            >
-              <SlidersHorizontal size={15} />
-              <span>Customize Widgets</span>
-            </button>
-
-            {isCustomizeOpen && (
-              <div className="customize-metrics-popover">
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    borderBottom: '1px solid var(--border-light)',
-                    paddingBottom: '0.5rem',
-                  }}
-                >
-                  <div
-                    style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}
-                  >
-                    Customize Dashboard
-                  </div>
-                  <button
-                    className="btn-secondary"
-                    onClick={handleResetWidgets}
-                    title="Restore default widget layout"
-                    style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}
-                  >
-                    Reset
-                  </button>
-                </div>
-
-                {/* Grid Density Selector */}
-                <div>
-                  <div
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      color: 'var(--text-muted)',
-                      marginBottom: '0.4rem',
-                    }}
-                  >
-                    Card Grid Density
-                  </div>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: '0.35rem',
-                    }}
-                  >
-                    {(['compact', 'standard', 'showcase'] as GridDensity[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`btn-secondary ${themeConfig.gridDensity === mode ? 'btn-primary' : ''}`}
-                        onClick={() => handleSetGridDensity(mode)}
-                        style={{
-                          fontSize: '0.72rem',
-                          padding: '0.3rem 0.4rem',
-                          textTransform: 'capitalize',
-                          fontWeight: themeConfig.gridDensity === mode ? 700 : 500,
-                        }}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Section 1: Command Metric Cards */}
-                <div>
-                  <div
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      color: 'var(--text-muted)',
-                      marginBottom: '0.35rem',
-                    }}
-                  >
-                    Metric Stat Cards
-                  </div>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Shield size={14} style={{ color: 'var(--accent)' }} />
-                      <span>Total Firearms</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.statFirearms}
-                      onChange={() => handleToggleWidget('statFirearms')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <CartridgesIcon size={14} color="#f59e0b" />
-                      <span>Ammunition Stock</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.statAmmo}
-                      onChange={() => handleToggleWidget('statAmmo')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Flame size={14} color="#f97316" />
-                      <span>Lifetime Rounds</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.statRounds}
-                      onChange={() => handleToggleWidget('statRounds')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <DollarSign size={14} color="#10b981" />
-                      <span>Vault Valuation</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.statValuation}
-                      onChange={() => handleToggleWidget('statValuation')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <AlertTriangle size={14} color="#f59e0b" />
-                      <span>Service Status</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.statService}
-                      onChange={() => handleToggleWidget('statService')}
-                    />
-                  </label>
-                </div>
-
-                {/* Section 2: Major Sectional Widgets */}
-                <div
-                  style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.5rem' }}
-                >
-                  <div
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      color: 'var(--text-muted)',
-                      marginBottom: '0.35rem',
-                    }}
-                  >
-                    Sectional Widgets
-                  </div>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <PieChart size={14} color="#60a5fa" />
-                      <span>Collection Net Worth</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.collectionAnalytics}
-                      onChange={() => handleToggleWidget('collectionAnalytics')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Shield size={14} color="#34d399" />
-                      <span>Storage Security Overview</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.storageOverview}
-                      onChange={() => handleToggleWidget('storageOverview')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <DollarSign size={14} color="#34d399" />
-                      <span>Storage Container Valuations</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.storageValuations}
-                      onChange={() => handleToggleWidget('storageValuations')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Target size={14} color="#a78bfa" />
-                      <span>Category Filter Chips</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.categoryChips}
-                      onChange={() => handleToggleWidget('categoryChips')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <FileText size={14} color="#60a5fa" />
-                      <span>Export Insurance PDF</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.exportBinder}
-                      onChange={() => handleToggleWidget('exportBinder')}
-                    />
-                  </label>
-                </div>
-
-                {/* Section 3: Card Micro-Widgets */}
-                <div
-                  style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.5rem' }}
-                >
-                  <div
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      color: 'var(--text-muted)',
-                      marginBottom: '0.35rem',
-                    }}
-                  >
-                    Card Details
-                  </div>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Camera size={14} color="#60a5fa" />
-                      <span>Photo Thumbnails</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.showThumbnails}
-                      onChange={() => handleToggleWidget('showThumbnails')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <AlertTriangle size={14} color="#f59e0b" />
-                      <span>Wear &amp; Maintenance Gauge</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.wearGauges}
-                      onChange={() => handleToggleWidget('wearGauges')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <ScopeIcon size={14} color="#34d399" />
-                      <span>Mounted Accessories Cloud</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.mountedAccessories}
-                      onChange={() => handleToggleWidget('mountedAccessories')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Shield size={14} color="#60a5fa" />
-                      <span>Storage Location Badges</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.storageBadges}
-                      onChange={() => handleToggleWidget('storageBadges')}
-                    />
-                  </label>
-                  <label className="metric-toggle-row">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Flame size={14} color="#f87171" />
-                      <span>Lifetime Telemetry Strip</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={themeConfig.widgets.telemetryStrip}
-                      onChange={() => handleToggleWidget('telemetryStrip')}
-                    />
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleExportInsuranceBinder}
+            disabled={isExportingBinder}
+            title="Export Armory Insurance & Appraisal Binder (PDF)"
+          >
+            <FileText size={15} />
+            <span>{isExportingBinder ? 'Exporting...' : 'Export Insurance Binder (PDF)'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Togglable Command Metrics Bar */}
+      {/* Inventory Metrics Bar */}
       <div
         style={{
           display: 'grid',
@@ -966,7 +617,6 @@ export const Dashboard = () => {
         }}
       >
         {/* Metric 1: Total Firearms */}
-        {themeConfig.widgets.statFirearms && (
           <div className="stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
               <div
@@ -989,10 +639,8 @@ export const Dashboard = () => {
               </div>
             </div>
           </div>
-        )}
 
         {/* Metric 2: Live Ammo Stock */}
-        {themeConfig.widgets.statAmmo && (
           <div
             className="stat-card"
             onClick={() => navigate('/ammo')}
@@ -1025,10 +673,8 @@ export const Dashboard = () => {
               </div>
             </div>
           </div>
-        )}
 
         {/* Metric 3: Lifetime Rounds Fired */}
-        {themeConfig.widgets.statRounds && (
           <div className="stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
               <div
@@ -1051,10 +697,8 @@ export const Dashboard = () => {
               </div>
             </div>
           </div>
-        )}
 
         {/* Metric 4: Valuation */}
-        {themeConfig.widgets.statValuation && (
           <div className="stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
               <div
@@ -1085,10 +729,8 @@ export const Dashboard = () => {
               </div>
             </div>
           </div>
-        )}
 
         {/* Metric 5: Service Status Alert Card */}
-        {themeConfig.widgets.statService && (
           <div
             className="stat-card"
             onClick={() => setCategoryChip(categoryChip === 'service_due' ? 'all' : 'service_due')}
@@ -1129,11 +771,10 @@ export const Dashboard = () => {
               </div>
             </div>
           </div>
-        )}
       </div>
 
       {/* Optional Collection Value Analytics Breakdown Card */}
-      {themeConfig.widgets.collectionAnalytics && grandTotalVal > 0 && (
+      {showCollectionAnalytics && grandTotalVal > 0 && (
         <div
           className="card"
           style={{
@@ -1375,7 +1016,7 @@ export const Dashboard = () => {
       )}
 
       {/* Storage & Security Overview Card */}
-      {themeConfig.widgets.storageOverview && storageLocations.length > 0 && (
+      {storageLocations.length > 0 && (
         <div
           className="card"
           style={{
@@ -1410,7 +1051,7 @@ export const Dashboard = () => {
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() => handleToggleWidget('storageValuations')}
+                onClick={handleToggleStorageValuations}
                 style={{
                   fontSize: '0.75rem',
                   padding: '0.25rem 0.6rem',
@@ -1419,16 +1060,14 @@ export const Dashboard = () => {
                   gap: '0.35rem',
                 }}
                 title={
-                  themeConfig.widgets.storageValuations
+                  showStorageValuations
                     ? 'Hide financial dollar values'
                     : 'Show financial dollar values'
                 }
               >
-                {themeConfig.widgets.storageValuations ? <Eye size={13} /> : <EyeOff size={13} />}
+                {showStorageValuations ? <Eye size={13} /> : <EyeOff size={13} />}
                 <span>
-                  {themeConfig.widgets.storageValuations
-                    ? 'Valuations Visible'
-                    : 'Valuations Hidden'}
+                  {showStorageValuations ? 'Valuations Visible' : 'Valuations Hidden'}
                 </span>
               </button>
 
@@ -1605,7 +1244,7 @@ export const Dashboard = () => {
                     <strong style={{ color: 'var(--success)' }}>
                       {themeConfig.privacyMode
                         ? '$••••••'
-                        : themeConfig.widgets.storageValuations
+                        : showStorageValuations
                           ? formatCurrency(locTotalVal)
                           : '•••••'}
                     </strong>
@@ -1620,7 +1259,6 @@ export const Dashboard = () => {
       {/* Unified Dashboard Control Deck */}
       <div className="dashboard-control-deck">
         {/* Left: Category Filter Chips */}
-        {themeConfig.widgets.categoryChips && (
           <div className="filter-chips-bar">
             <button
               className={`filter-chip ${categoryChip === 'all' ? 'active' : ''}`}
@@ -1697,7 +1335,6 @@ export const Dashboard = () => {
               </span>
             </button>
           </div>
-        )}
 
         {/* Right: Search + Status Dropdown + View Mode Switcher */}
         <div className="dashboard-control-right">
@@ -1787,7 +1424,6 @@ export const Dashboard = () => {
                   onClick={() => navigate(`/details/${f.id}`)}
                 >
                   {/* Card Banner / Photo */}
-                  {themeConfig.widgets.showThumbnails && (
                     <div className="tactical-card-image-wrap">
                       {imageSrc ? (
                         <img
@@ -1809,7 +1445,7 @@ export const Dashboard = () => {
                         {f.is_sold ? (
                           <span className="status-badge sold">Sold</span>
                         ) : (
-                          themeConfig.widgets.storageBadges && (
+                          (
                             <StorageBadge
                               location={storageIndex.getLocation('firearm', f.id)}
                               onClick={(e) => {
@@ -1848,7 +1484,6 @@ export const Dashboard = () => {
                         </div>
                       </div>
                     </div>
-                  )}
 
                   {/* Card Body */}
                   <div className="tactical-card-body">
@@ -1883,7 +1518,7 @@ export const Dashboard = () => {
                     </div>
 
                     {/* Mounted Accessories Tag Cloud */}
-                    {themeConfig.widgets.mountedAccessories && mountedAccs.length > 0 && (
+                    {mountedAccs.length > 0 && (
                       <div className="tactical-accessories-cloud">
                         {mountedAccs.slice(0, 3).map((a) => {
                           const tc = getAccessoryTypeColor(a.type);
@@ -1925,7 +1560,7 @@ export const Dashboard = () => {
                     )}
 
                     {/* Wear & Telemetry Bar */}
-                    {themeConfig.widgets.wearGauges && !f.is_sold && (
+                    {!f.is_sold && (
                       <div className="wear-gauge-block">
                         <div className="wear-gauge-header">
                           <span>
@@ -1963,7 +1598,6 @@ export const Dashboard = () => {
                     )}
 
                     {/* Lifetime Telemetry Strip */}
-                    {themeConfig.widgets.telemetryStrip && (
                       <div
                         style={{
                           display: 'flex',
@@ -1993,7 +1627,6 @@ export const Dashboard = () => {
                           Details <ChevronRight size={14} />
                         </span>
                       </div>
-                    )}
                   </div>
                 </div>
               );

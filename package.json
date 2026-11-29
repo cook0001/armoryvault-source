@@ -1,10 +1,10 @@
 {
   "name": "armoryvault",
   "productName": "ArmoryVault",
-  "version": "3.1.4",
-  "description": "ArmoryVault Native Desktop Application (Tauri v2 + Rust + SQLite)",
+  "version": "4.0.0",
+  "description": "ArmoryVault offline firearm, ammunition, and compliance vault (Tauri v2 + Rust)",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "qc": "npm run build",
+    "qc": "npm run typecheck && npm test && npm run build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "WEBKIT_DISABLE_DMABUF_RENDERER=1 tauri dev",
@@ -22,7 +22,6 @@
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.8.4",
-    "@tauri-apps/plugin-fs": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-os": "^2.4.0",
     "@tauri-apps/plugin-process": "^2.4.0",
@@ -31,9 +30,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-qr-code": "^2.2.0",
     "react-router-dom": "^7.18.5",
-    "react-window": "^2.5.1",
     "zustand": "^5.0.16"
   },
   "devDependencies": {
@@ -46,7 +43,6 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "@types/react-window": "^2.0.0",
     "@vitejs/plugin-react": "^6.2.1",
     "jsdom": "^30.1.3",
     "typescript": "~7.0.2",

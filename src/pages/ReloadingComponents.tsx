@@ -53,7 +53,6 @@ export const ReloadingComponents = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
 
   const [formData, setFormData] = useState<Partial<ReloadingComponent>>({});
-  const [pendingSyncId, setPendingSyncId] = useState<number | null>(null);
   const [onlyLowStock, setOnlyLowStock] = useState(false);
   const location = useLocation();
 
@@ -70,9 +69,6 @@ export const ReloadingComponents = () => {
         type: state.parsedData?.type || 'Powder',
         ...(state.parsedData || {}),
       });
-      if (state.syncItemId) {
-        setPendingSyncId(state.syncItemId);
-      }
       setEditingId(null);
       setIsModalOpen(true);
       window.history.replaceState({}, document.title);
@@ -81,12 +77,6 @@ export const ReloadingComponents = () => {
 
   const handleSave = async () => {
     await loadData();
-    if (pendingSyncId) {
-      if (window.api && window.api.removeSyncItem) {
-        await window.api.removeSyncItem(pendingSyncId);
-      }
-      setPendingSyncId(null);
-    }
   };
 
   const storageIndex = useMemo(() => buildStorageIndex(storageLocations), [storageLocations]);

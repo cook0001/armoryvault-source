@@ -1,41 +1,36 @@
 import {
   Barcode,
-  Blocks,
   ChevronLeft,
   ChevronRight,
-  DownloadCloud,
   Eye,
   EyeOff,
   LayoutDashboard,
   Lock,
   PlusCircle,
   Printer,
-  RefreshCw,
   Settings,
   Shield,
-  Smartphone,
   Target,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import packageJson from '../../package.json';
-import { useModules } from '../modules/registry/ModuleContext';
 import { useScrollRestoration } from '../utils/scrollRestoration';
-import { applyTheme, getStoredTheme, saveTheme } from '../utils/themeEngine';
+import {
+  applyTheme,
+  getStoredTheme,
+  saveTheme,
+  type ThemeConfig,
+} from '../utils/themeEngine';
 import {
   AccessoriesNavIcon,
-  BallisticsNavIcon,
   BoundBookNavIcon,
   CartridgesIcon,
-  LoadDevNavIcon,
   MaintenanceNavIcon,
   NfaTrackerNavIcon,
   SafeIcon,
-  ScopeIcon,
 } from './CustomIcons';
-import { GlobalFileDropZone } from './sync';
 
-// Lazy-load heavy modals to optimize initial bundle size & dashboard load time
 const SettingsModal = React.lazy(() =>
   import('./modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
@@ -54,72 +49,49 @@ const ChangePasswordModal = React.lazy(() =>
 const RecoveryKeyModal = React.lazy(() =>
   import('./modals/RecoveryKeyModal').then((m) => ({ default: m.RecoveryKeyModal }))
 );
-const ModuleCenterModal = React.lazy(() =>
-  import('./modals/ModuleCenterModal').then((m) => ({ default: m.ModuleCenterModal }))
-);
+
+interface LayoutNavItem {
+  path: string;
+  icon: React.ReactNode;
+  label: string;
+  activePaths?: string[];
+}
 
 export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const mainContentRef = useRef<HTMLElement | null>(null);
 
-  // Manage automatic scroll position restoration across route navigation
   useScrollRestoration(mainContentRef);
 
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'downloading' | 'ready'>('idle');
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [platform, setPlatform] = useState('');
-
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [syncQueueCount, setSyncQueueCount] = useState(0);
   const [isRangeModalOpen, setIsRangeModalOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isRecoveryKeyModalOpen, setIsRecoveryKeyModalOpen] = useState(false);
   const [isSkuManagerOpen, setIsSkuManagerOpen] = useState(false);
   const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
-  const {
-    isInstalled,
-    isModuleCenterOpen,
-    openModuleCenter,
-    closeModuleCenter,
-    targetModuleId,
-    activeNavItems,
-  } = useModules();
+  const [theme, setTheme] = useState<ThemeConfig>(() => getStoredTheme());
 
   useEffect(() => {
-    let unsubSync: (() => void) | undefined;
-    let unsubUpdate: (() => void) | undefined;
-
-    if (window.api && window.api.onUpdateMessage) {
-      unsubUpdate = window.api.onUpdateMessage((msg: any) => {
-        if (msg.type === 'update-available') {
-          setUpdateStatus('downloading');
-          setDownloadProgress(0);
-        } else if (msg.type === 'download-progress') {
-          setUpdateStatus('downloading');
-          setDownloadProgress(Math.round(msg.data.percent || 0));
-        } else if (msg.type === 'update-downloaded') {
-          setUpdateStatus('ready');
-        }
-      });
-    }
-    if (window.api && window.api.getPlatform) {
-      setPlatform(window.api.getPlatform());
-    }
-    if (window.api && window.api.onSyncReceived) {
-      unsubSync = window.api.onSyncReceived(() => {
-        loadSyncQueue();
-      });
-    }
-    loadSyncQueue();
-
-    const handleOpenActivityLog = () => setIsActivityLogOpen(true);
-    window.addEventListener('armoryvault-open-activity-log', handleOpenActivityLog);
-
-    // Theme Engine initialization and dynamic event listener
     const initialTheme = getStoredTheme();
     applyTheme(initialTheme);
-    setPrivacyMode(initialTheme.privacyMode);
+    setTheme(initialTheme);
+
+    // Sync saved theme/section preferences from encrypted vault if present.
+    if (window.api?.getConfig) {
+      window.api
+        .getConfig('theme_config')
+        .then((saved) => {
+          if (saved && typeof saved === 'object') {
+            const applied = applyTheme(saved);
+            setTheme(applied);
+            try {
+              localStorage.setItem('armoryvault_theme_config', JSON.stringify(applied));
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    }
 
     if (
       location.pathname === '/' &&
@@ -129,46 +101,25 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
       navigate(initialTheme.startupRoute, { replace: true });
     }
 
-    const handleThemeEvent = (e: any) => {
-      if (e?.detail) {
-        setPrivacyMode(!!e.detail.privacyMode);
-      }
+    const handleOpenActivityLog = () => setIsActivityLogOpen(true);
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ThemeConfig>).detail;
+      if (detail) setTheme(detail);
     };
+
+    window.addEventListener('armoryvault-open-activity-log', handleOpenActivityLog);
     window.addEventListener('armoryvault-theme-change', handleThemeEvent);
 
     return () => {
-      if (unsubSync) unsubSync();
-      if (unsubUpdate) unsubUpdate();
       window.removeEventListener('armoryvault-open-activity-log', handleOpenActivityLog);
       window.removeEventListener('armoryvault-theme-change', handleThemeEvent);
     };
   }, []);
 
-  useEffect(() => {
-    loadSyncQueue();
-  }, [location.pathname]);
-
-  const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
-    return getStoredTheme().privacyMode;
-  });
-
   const handleTogglePrivacy = async () => {
-    const next = !privacyMode;
-    setPrivacyMode(next);
+    const next = !theme.privacyMode;
+    setTheme((prev) => ({ ...prev, privacyMode: next }));
     await saveTheme({ privacyMode: next });
-  };
-
-  const loadSyncQueue = async () => {
-    if (window.api && window.api.getSyncQueue) {
-      const queue = await window.api.getSyncQueue();
-      setSyncQueueCount(queue?.length || 0);
-    }
-  };
-
-  const handleRestart = () => {
-    if (window.api && window.api.restartApp) {
-      window.api.restartApp();
-    }
   };
 
   const isActive = (path: string) => {
@@ -194,22 +145,15 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
     } catch {}
   };
 
-  interface LayoutNavItem {
-    path: string;
-    icon: React.ReactNode;
-    label: string;
-    activePaths?: string[];
-  }
-
   const vaultNavItems = useMemo<LayoutNavItem[]>(() => {
-    const isReloading = isInstalled('reloading');
-    const items: LayoutNavItem[] = [
+    const showReloading = theme.sections.reloading;
+    return [
       { path: '/', icon: <LayoutDashboard size={18} />, label: 'Dashboard' },
       {
         path: '/ammo',
         icon: <CartridgesIcon size={18} />,
-        label: isReloading ? 'Ammo & Reloading' : 'Ammunition',
-        activePaths: isReloading ? ['/ammo', '/components'] : ['/ammo'],
+        label: showReloading ? 'Ammo & Reloading' : 'Ammunition',
+        activePaths: showReloading ? ['/ammo', '/components'] : ['/ammo'],
       },
       {
         path: '/accessories',
@@ -222,110 +166,47 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
         label: 'Storage',
       },
     ];
-    return items;
-  }, [isInstalled]);
+  }, [theme.sections.reloading]);
 
-  const modulesNavItems = useMemo<LayoutNavItem[]>(() => {
+  const ledgerNavItems = useMemo<LayoutNavItem[]>(() => {
     const items: LayoutNavItem[] = [];
-    if (isInstalled('maintenance')) {
+    if (theme.sections.maintenance) {
       items.push({
         path: '/maintenance',
         icon: <MaintenanceNavIcon size={18} />,
         label: 'Maintenance',
       });
     }
-    if (isInstalled('boundbook')) {
+    if (theme.sections.boundBook) {
       items.push({
         path: '/bound-book',
         icon: <BoundBookNavIcon size={18} />,
         label: 'Bound Book',
       });
     }
-    if (isInstalled('ballistics')) {
-      items.push({
-        path: '/ballistics',
-        icon: <BallisticsNavIcon size={18} />,
-        label: 'Ballistics',
-      });
-    }
-    if (isInstalled('reloading')) {
-      items.push({
-        path: '/load-development',
-        icon: <LoadDevNavIcon size={18} />,
-        label: 'Load Dev',
-      });
-    }
-    if (isInstalled('nfa')) {
+    if (theme.sections.nfa) {
       items.push({
         path: '/nfa-tracker',
         icon: <NfaTrackerNavIcon size={18} />,
         label: 'NFA Tracker',
       });
     }
-    if (isInstalled('optics')) {
-      items.push({
-        path: '/optics',
-        icon: <ScopeIcon size={18} />,
-        label: 'Optics Vault',
-      });
-    }
-    if (isInstalled('ranges')) {
-      items.push({
-        path: '/ranges',
-        icon: <Target size={18} />,
-        label: 'Range Finder',
-      });
-    }
-    if (isInstalled('labels')) {
+    if (theme.sections.labels) {
       items.push({
         path: '/labels',
         icon: <Printer size={18} />,
         label: 'Label Studio',
       });
     }
-
-    // Dynamic modules installed from disk/remote not in static paths
-    const staticPaths = new Set([
-      '/',
-      '/ammo',
-      '/accessories',
-      '/storage',
-      '/maintenance',
-      '/bound-book',
-      '/ballistics',
-      '/load-development',
-      '/nfa-tracker',
-      '/optics',
-      '/ranges',
-      '/labels',
-    ]);
-
-    activeNavItems.forEach((nav) => {
-      if (!staticPaths.has(nav.path) && isInstalled(nav.path.replace(/^\//, ''))) {
-        items.push({
-          path: nav.path,
-          icon: <Blocks size={18} />,
-          label: nav.label,
-        });
-      }
-    });
-
     return items;
-  }, [isInstalled, activeNavItems]);
+  }, [theme.sections]);
 
   return (
-    <GlobalFileDropZone>
-      <div className={`app-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-      {/* Ambient background mesh & grid */}
-      <div className="bg-mesh" aria-hidden="true"></div>
-      <div className="bg-grid" aria-hidden="true"></div>
-
-      {/* ─── Collapsible Sidebar ─── */}
+    <div className={`app-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className={`app-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
-        {/* Sidebar Brand */}
         <div className="sidebar-brand" onClick={() => navigate('/')}>
           <div className="topbar-brand-icon">
-            <Shield size={20} className="text-accent-color" />
+            <Shield size={18} className="text-accent-color" />
           </div>
           {!sidebarCollapsed && (
             <div className="sidebar-brand-text">
@@ -335,13 +216,13 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
           )}
         </div>
 
-        {/* Primary Nav Group */}
         <nav className="sidebar-nav">
           <div className="sidebar-nav-group">
-            {!sidebarCollapsed && <div className="sidebar-group-label">Vault</div>}
+            {!sidebarCollapsed && <div className="sidebar-group-label">Inventory</div>}
             {vaultNavItems.map((item) => (
               <button
                 key={item.path}
+                type="button"
                 className={`sidebar-nav-link ${
                   item.activePaths
                     ? item.activePaths.some((p) => isActive(p))
@@ -358,81 +239,40 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
             ))}
           </div>
 
-          <div className="sidebar-nav-divider" />
-
-          {/* Modules Nav Group */}
-          <div className="sidebar-nav-group">
-            {!sidebarCollapsed ? (
-              <div className="sidebar-group-label sidebar-group-header">
-                <span>Modules</span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openModuleCenter();
-                  }}
-                  title="Open Module Center"
-                  className="sidebar-group-btn"
-                >
-                  <PlusCircle size={14} />
-                </button>
+          {ledgerNavItems.length > 0 && (
+            <>
+              <div className="sidebar-nav-divider" />
+              <div className="sidebar-nav-group">
+                {!sidebarCollapsed && <div className="sidebar-group-label">Ledgers & Tools</div>}
+                {ledgerNavItems.map((item) => (
+                  <button
+                    key={item.path}
+                    type="button"
+                    className={`sidebar-nav-link ${isActive(item.path)}`}
+                    onClick={() => navigate(item.path)}
+                    title={sidebarCollapsed ? item.label : undefined}
+                  >
+                    {item.icon}
+                    {!sidebarCollapsed && <span>{item.label}</span>}
+                  </button>
+                ))}
               </div>
-            ) : null}
-
-            {modulesNavItems.map((item) => (
-              <button
-                key={item.path}
-                className={`sidebar-nav-link ${isActive(item.path)}`}
-                onClick={() => navigate(item.path)}
-                title={sidebarCollapsed ? item.label : undefined}
-              >
-                {item.icon}
-                {!sidebarCollapsed && <span>{item.label}</span>}
-              </button>
-            ))}
-
-            {modulesNavItems.length === 0 && (
-              <button
-                type="button"
-                className="sidebar-nav-link sidebar-add-modules-dashed"
-                onClick={() => openModuleCenter()}
-                title="Browse & Install Modules"
-              >
-                <PlusCircle size={16} />
-                {!sidebarCollapsed && <span>Add Modules...</span>}
-              </button>
-            )}
-          </div>
+            </>
+          )}
         </nav>
 
-        {/* Sidebar Footer — Collapse Toggle + Sync + Modules + Settings */}
         <div className="sidebar-footer">
           <button
-            className={`sidebar-nav-link pos-relative ${isActive('/sync') ? 'active' : ''}`}
-            onClick={() => navigate('/sync')}
-            title={sidebarCollapsed ? 'Mobile Sync' : undefined}
-          >
-            <Smartphone size={18} />
-            {!sidebarCollapsed && <span>Mobile Sync</span>}
-            {syncQueueCount > 0 && <span className="sidebar-badge">{syncQueueCount}</span>}
-          </button>
-          <button
-            className="sidebar-nav-link"
-            onClick={() => openModuleCenter()}
-            title={sidebarCollapsed ? 'Modules' : undefined}
-          >
-            <Blocks size={18} />
-            {!sidebarCollapsed && <span>Modules</span>}
-          </button>
-          <button
+            type="button"
             className="sidebar-nav-link"
             onClick={() => setIsSkuManagerOpen(true)}
-            title={sidebarCollapsed ? 'SKU & Barcodes' : undefined}
+            title={sidebarCollapsed ? 'SKUs & Barcodes' : undefined}
           >
             <Barcode size={18} />
             {!sidebarCollapsed && <span>SKUs & Barcodes</span>}
           </button>
           <button
+            type="button"
             className="sidebar-nav-link"
             onClick={() => setIsSettingsOpen(true)}
             title={sidebarCollapsed ? 'Settings' : undefined}
@@ -441,6 +281,7 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
             {!sidebarCollapsed && <span>Settings</span>}
           </button>
           <button
+            type="button"
             className="sidebar-collapse-btn"
             onClick={toggleSidebar}
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -450,39 +291,39 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
         </div>
       </aside>
 
-      {/* ─── Main Area (Topbar + Content) ─── */}
       <div className="app-main-area">
         <header className="app-topbar">
-          {/* Slim topbar — just actions */}
           <div className="topbar-actions topbar-actions-right">
-            {/* Privacy / Discretion Shield Mode Button */}
             <button
-              className={`btn-secondary btn-topbar-privacy ${privacyMode ? 'privacy-active-badge' : ''}`}
+              type="button"
+              className={`btn-secondary btn-topbar-privacy ${theme.privacyMode ? 'privacy-active-badge' : ''}`}
               onClick={handleTogglePrivacy}
               title={
-                privacyMode
-                  ? 'Privacy Shield Active: Serials, valuations, and safe locations masked. Click to unmask.'
-                  : 'Public / Privacy Shield: Click to mask sensitive serials, safe names, and valuations.'
+                theme.privacyMode
+                  ? 'Privacy mode active: serial numbers, valuations, and storage names are masked.'
+                  : 'Mask serial numbers, storage names, and valuations.'
               }
             >
-              {privacyMode ? (
+              {theme.privacyMode ? (
                 <EyeOff size={16} className="text-danger-color" />
               ) : (
                 <Eye size={16} className="text-muted-color" />
               )}
-              <span>{privacyMode ? 'Privacy ON' : 'Privacy'}</span>
+              <span>{theme.privacyMode ? 'Privacy ON' : 'Privacy'}</span>
             </button>
 
             <button
+              type="button"
               className="btn-secondary btn-topbar-action"
               onClick={() => setIsRangeModalOpen(true)}
-              title="Quickly log rounds fired and deduct ammo in one action"
+              title="Log rounds fired and deduct ammunition stock"
             >
               <Target size={16} className="text-accent-color" />
               <span>Log Range Trip</span>
             </button>
 
             <button
+              type="button"
               onClick={() => navigate('/add')}
               className="btn-primary btn-topbar-primary"
             >
@@ -492,6 +333,7 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
 
             {onLockVault && (
               <button
+                type="button"
                 className="btn-icon text-warning-color"
                 onClick={onLockVault}
                 title="Lock Vault"
@@ -503,70 +345,10 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
         </header>
 
         <main className="main-content" ref={mainContentRef}>
-          {updateStatus !== 'idle' && (
-            <div className="banner-update">
-              <div className="banner-update-content">
-                {updateStatus === 'downloading' ? (
-                  <DownloadCloud className="text-accent-color" size={24} />
-                ) : (
-                  <RefreshCw className="text-success-color" size={24} />
-                )}
-                <div>
-                  <strong className="banner-update-title">
-                    {updateStatus === 'downloading' ? 'Downloading Update...' : 'Update Ready'}
-                  </strong>
-                  <span className="banner-update-desc">
-                    {updateStatus === 'downloading'
-                      ? `A new version of ArmoryVault is downloading (${downloadProgress}%).`
-                      : 'A new version has been downloaded and is ready to install.'}
-                  </span>
-                </div>
-              </div>
-              {updateStatus === 'downloading' && (
-                <div className="banner-update-progress-track">
-                  <div
-                    className="banner-update-progress-fill"
-                    style={{
-                      width: `${downloadProgress}%`,
-                    }}
-                  ></div>
-                </div>
-              )}
-              {updateStatus === 'ready' && (
-                <div className="banner-update-actions">
-                  {platform !== 'darwin' && (
-                    <button
-                      className="btn-primary btn-update-banner"
-                      onClick={handleRestart}
-                      title="Restart to install the update automatically"
-                    >
-                      Restart & Install
-                    </button>
-                  )}
-                  {platform === 'darwin' && (
-                    <button
-                      className="btn-primary btn-update-banner"
-                      onClick={() => {
-                        if (window.api && window.api.openUrl) {
-                          window.api.openUrl(
-                            'https://github.com/cook0001/ArmoryVault/releases/latest'
-                          );
-                        }
-                      }}
-                      title="Download the newest installer from GitHub"
-                    >
-                      Download Mac Update
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
           <Outlet />
         </main>
       </div>
 
-      {/* ─── Modals (Lazy Loaded & Isolated) ─── */}
       <React.Suspense fallback={null}>
         {isSettingsOpen && (
           <SettingsModal
@@ -577,7 +359,6 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
             onOpenRecoveryKey={() => setIsRecoveryKeyModalOpen(true)}
             onOpenActivityLog={() => setIsActivityLogOpen(true)}
             onSettingsSaved={() => {
-              loadSyncQueue();
               window.dispatchEvent(new Event('armoryvault-reload'));
             }}
           />
@@ -599,7 +380,6 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
             isOpen={isRangeModalOpen}
             onClose={() => setIsRangeModalOpen(false)}
             onSaved={() => {
-              loadSyncQueue();
               window.dispatchEvent(new Event('armoryvault-reload'));
             }}
           />
@@ -618,16 +398,7 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
             onClose={() => setIsRecoveryKeyModalOpen(false)}
           />
         )}
-
-        {isModuleCenterOpen && (
-          <ModuleCenterModal
-            isOpen={isModuleCenterOpen}
-            onClose={closeModuleCenter}
-            targetModuleId={targetModuleId}
-          />
-        )}
       </React.Suspense>
-      </div>
-    </GlobalFileDropZone>
+    </div>
   );
 };

@@ -46,7 +46,7 @@ export const StorageOrganizer = () => {
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => getStoredTheme());
   const [showValuations, setShowValuations] = useState<boolean>(() => {
     const stored = localStorage.getItem('armoryvault_storage_valuations');
-    return stored !== null ? stored !== 'false' : getStoredTheme().widgets.storageValuations;
+    return stored !== null ? stored !== 'false' : true;
   });
 
   // Modals state
@@ -71,7 +71,6 @@ export const StorageOrganizer = () => {
       const custom = e as CustomEvent<ThemeConfig>;
       if (custom.detail) {
         setThemeConfig(custom.detail);
-        setShowValuations(custom.detail.widgets.storageValuations);
       }
     };
     window.addEventListener('armoryvault-theme-change', handleThemeChange);
@@ -286,7 +285,6 @@ export const StorageOrganizer = () => {
               setShowValuations(newVal);
               localStorage.setItem('armoryvault_storage_valuations', String(newVal));
               if (window.api?.setConfig) window.api.setConfig('showStorageValuations', newVal);
-              saveTheme({ widgets: { ...themeConfig.widgets, storageValuations: newVal } });
             }}
             title={showValuations ? 'Hide financial dollar values' : 'Show financial dollar values'}
           >

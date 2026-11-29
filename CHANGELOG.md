@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-11-28
+
+### Scope & Architecture
+- Consolidated ArmoryVault into a focused offline inventory and compliance vault covering firearms, ammunition, reloading components, accessories/optics, storage locations, maintenance, ATF Bound Book, NFA tracking, batch labels, SKU catalog, CSV/DB import-export, backups, and native PDF reports.
+- Removed out-of-scope modules and subsystems: ballistics calculator, load development bench, standalone OpticsVault, remote FFL/Range pickers, fake Module Center / remote module downloads, plaintext `module_data/*.sqlite` layer, and the dual-port LAN/BLE Companion sync subsystem (`axum`, `tokio`, `btleplug`, `local-ip-address`).
+- Replaced module downloads with built-in Settings toggles controlling sidebar visibility for optional sections (Reloading, Maintenance, ATF Bound Book, NFA Tracker, Label Studio).
+- Removed external web font loads (`fonts.googleapis.com`) and removed the silent `mockBackend` `localStorage` fallback from `src/bridge/tauriBridge.ts`.
+
+### Security & Vault v4
+- Introduced the `armoryvault.v4.enc` vault format using Argon2id (64 MiB, 3 iterations) key derivation, AES-256-GCM authenticated encryption, envelope-wrapped master key with separate recovery key, atomic temp-and-rename persistence, and `zeroize` key clearing on lock/drop.
+- Added one-way migration and import for legacy v2/v3 `.enc` vaults from the unlock screen and Settings.
+- Encrypted stored photos, thumbnails, and documents at rest (`.avenc`), confined the `local-file://` protocol and file-reading commands strictly to app media directories while unlocked, removed wildcard CORS headers, and added `.temp_view/` cleanup on startup, lock, and exit.
+- Hardened `open_url` to validate `http://`/`https://` URLs via `tauri-plugin-opener`, added filename traversal sanitization for saved media, tightened Tauri CSP, and removed unused `tauri-plugin-fs` capability permissions.
+
+### Reports & Exports
+- Replaced external `typst` CLI probing, `.typ` templates, HTML-in-`.pdf` fallbacks, and remote ArmsTrader cloud PDF rendering with a pure in-process Rust PDF generator (`pdf-writer`) covering armory insurance reports, bills of sale, and maintenance work orders.
+- Added native `save_text_file` support and XSS-safe HTML escaping for printable QR labels.
+
+### Bug Fixes
+- Fixed `restore_backup` mutex deadlock where `flush_vault()` attempted to re-lock `state.db`, and staged ZIP extraction before modifying active vault state.
+- Fixed `manufacture_handload_batch` payload mismatch (`powderAmountGrains`, `quantity`, and powder `lbs`/`oz`/`grains` conversion).
+- Fixed `set_config` and `save_custom_schedule_presets` failing to flush changes to the encrypted vault file.
+- Aligned `change_password` and `regenerate_recovery_key` response payloads with frontend expectations (`{ success, newRecoveryCode }`).
+
+### UI & Branding
+- Flattened desktop styling to solid dark/light surfaces with a single steel-blue accent (`#3b6ea5`), removing glassmorphism blurs, glow shadows, ambient mesh/grid backgrounds, tactical theme variants, and micro-widget toggles while retaining theme mode, density, sidebar visibility, and Privacy Mode.
+- Replaced the legacy app icon with a geometric vector SVG (`app-icon.svg`) regenerated across all desktop icon sizes.
+
+### License & Distribution
+- Relicensed ArmoryVault from proprietary EULA to BSD-3-Clause.
+- Removed supplemental packaging scripts (`packaging/`, `package-on-demand.yml`), static `website/`, and legacy docs to focus distribution on native Tauri installers via GitHub Releases.
+
 ## [3.1.4] - 2026-10-04
 
 ### CI & Build Automation

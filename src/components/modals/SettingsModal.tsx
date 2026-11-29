@@ -1,18 +1,14 @@
-import { Settings } from 'lucide-react';
+import { Settings, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CanvasStyle,
-  CornerRadius,
-  FontFamily,
-  FontScale,
   getStoredTheme,
   resetThemeToDefault,
   saveTheme,
-  ThemeAccent,
-  ThemeConfig,
-  UiDensity,
-  WidgetVisibilityConfig,
+  type SectionVisibilityConfig,
+  type ThemeConfig,
+  type ThemeMode,
+  type UiDensity,
 } from '@/utils/themeEngine';
 import {
   AboutLicenseSettingsSection,
@@ -42,7 +38,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
     isOpen,
     onClose,
     onLockVault,
-    onOpenSkuManager: _onOpenSkuManager,
     onOpenChangePassword,
     onOpenRecoveryKey,
     onOpenActivityLog,
@@ -55,9 +50,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
     const [isLicenseModalOpen, setIsLicenseModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
     const [theme, setTheme] = useState<ThemeConfig>(() => getStoredTheme());
-    const [customColor, setCustomColor] = useState<string>(
-      () => theme.customAccentColor || '#3b82f6'
-    );
 
     const loadSettings = useCallback(async () => {
       try {
@@ -71,13 +63,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
             : Promise.resolve(false),
         ]);
         if (path !== undefined) setBackupPath(path);
-        setShowTotalSetupValue(!!showSetupValue);
-        const storedTheme = getStoredTheme();
-        setTheme(storedTheme);
-        setCustomColor(storedTheme.customAccentColor || '#3b82f6');
-        setShowCollectionAnalytics(
-          showAnalytics !== undefined ? !!showAnalytics : !!storedTheme.widgets.collectionAnalytics
-        );
+        setShowTotalSetupValue(Boolean(showSetupValue));
+        setShowCollectionAnalytics(Boolean(showAnalytics));
+        setTheme(getStoredTheme());
       } catch (e) {
         console.error('Failed to load settings:', e);
       }
@@ -91,120 +79,76 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
 
     useEffect(() => {
       const handleThemeChange = (e: Event) => {
-        const custom = e as CustomEvent<ThemeConfig>;
-        if (custom.detail) {
-          setTheme(custom.detail);
-          setCustomColor(custom.detail.customAccentColor || '#3b82f6');
-          setShowCollectionAnalytics(!!custom.detail.widgets.collectionAnalytics);
-        }
+        const detail = (e as CustomEvent<ThemeConfig>).detail;
+        if (detail) setTheme(detail);
       };
       window.addEventListener('armoryvault-theme-change', handleThemeChange);
       return () => window.removeEventListener('armoryvault-theme-change', handleThemeChange);
     }, []);
 
-    const handleAccentChange = (accent: ThemeAccent, customHex?: string) => {
-      const updated: Partial<ThemeConfig> = {
-        accent,
-        ...(customHex ? { customAccentColor: customHex } : {}),
-      };
-      setTheme((prev) => ({ ...prev, ...updated }));
-      saveTheme(updated);
-    };
-
-    const handleCanvasChange = (canvas: CanvasStyle) => {
-      setTheme((prev) => ({ ...prev, canvas }));
-      saveTheme({ canvas });
+    const handleModeChange = (mode: ThemeMode) => {
+      setTheme((prev) => ({ ...prev, mode }));
+      void saveTheme({ mode });
     };
 
     const handleDensityChange = (density: UiDensity) => {
       setTheme((prev) => ({ ...prev, density }));
-      saveTheme({ density });
-    };
-
-    const handleRadiusChange = (radius: CornerRadius) => {
-      setTheme((prev) => ({ ...prev, radius }));
-      saveTheme({ radius });
-    };
-
-    const handleFontChange = (font: FontFamily) => {
-      setTheme((prev) => ({ ...prev, font }));
-      saveTheme({ font });
-    };
-
-    const handleFontScaleChange = (fontScale: FontScale) => {
-      setTheme((prev) => ({ ...prev, fontScale }));
-      saveTheme({ fontScale });
+      void saveTheme({ density });
     };
 
     const handleStartupRouteChange = (startupRoute: string) => {
       setTheme((prev) => ({ ...prev, startupRoute }));
-      saveTheme({ startupRoute });
+      void saveTheme({ startupRoute });
     };
 
     const handlePrivacyToggle = () => {
       const next = !theme.privacyMode;
       setTheme((prev) => ({ ...prev, privacyMode: next }));
-      saveTheme({ privacyMode: next });
+      void saveTheme({ privacyMode: next });
     };
 
-    const handleWidgetToggle = (key: keyof WidgetVisibilityConfig) => {
-      const updatedWidgets = {
-        ...theme.widgets,
-        [key]: !theme.widgets[key],
+    const handleSectionToggle = (key: keyof SectionVisibilityConfig) => {
+      const updatedSections = {
+        ...theme.sections,
+        [key]: !theme.sections[key],
       };
-      setTheme((prev) => ({ ...prev, widgets: updatedWidgets }));
-      if (key === 'collectionAnalytics') {
-        setShowCollectionAnalytics(updatedWidgets.collectionAnalytics);
-      }
-      saveTheme({ widgets: updatedWidgets });
+      setTheme((prev) => ({ ...prev, sections: updatedSections }));
+      void saveTheme({ sections: updatedSections });
     };
 
     const handleResetTheme = async () => {
-      if (
-        window.confirm(
-          'Reset all appearance themes, UI density, typography, and widget preferences to default settings?'
-        )
-      ) {
+      if (window.confirm('Reset appearance, density, and sidebar visibility to defaults?')) {
         const fresh = await resetThemeToDefault();
         setTheme(fresh);
-        setCustomColor(fresh.customAccentColor || '#3b82f6');
-        setShowCollectionAnalytics(!!fresh.widgets.collectionAnalytics);
       }
     };
 
     const handleSelectBackup = async () => {
-      if (window.api && window.api.selectBackupFolder) {
+      if (window.api?.selectBackupFolder) {
         const path = await window.api.selectBackupFolder();
         if (path) setBackupPath(path);
       }
     };
 
     const handleCreateZipBackup = async () => {
-      if (window.api && window.api.createZipBackup) {
-        try {
-          const res: any = await window.api.createZipBackup();
-          if (res === true || (res && res.success)) {
-            alert('Full archive backup (.zip) successfully created!');
-          } else if (res && res.canceled) {
-            // User canceled file dialog
-          } else {
-            const detail = res && res.error ? `: ${res.error}` : '';
-            alert(`Failed to create full zip archive${detail}`);
-          }
-        } catch (e: any) {
-          console.error('Create zip backup error:', e);
-          alert(`Failed to create full zip archive: ${e?.message || 'Unknown error'}`);
+      if (!window.api?.createZipBackup) return;
+      try {
+        const res: any = await window.api.createZipBackup();
+        if (res === true || res?.success) {
+          alert('Full encrypted backup archive (.zip) created.');
+        } else if (!res?.canceled) {
+          alert(`Failed to create backup archive${res?.error ? `: ${res.error}` : ''}`);
         }
+      } catch (e: any) {
+        alert(`Failed to create backup archive: ${e?.message || e}`);
       }
     };
 
     const handleRestoreBackup = async () => {
-      if (!window.api || !window.api.restoreBackup) return;
+      if (!window.api?.restoreBackup) return;
 
       const confirmed = window.confirm(
-        'Are you sure you want to restore or import a database?\n\n' +
-          'This will import from your selected backup or database file (.enc, .zip, .sqlite, .db, .json, .bak).\n\n' +
-          'A safety copy of your current database will be created automatically before importing.'
+        'Restore or import a database (.enc, .zip, .sqlite, .json, .csv)?\n\nA backup copy of your current v4 vault is saved automatically before restoring.'
       );
       if (!confirmed) return;
 
@@ -212,11 +156,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
         const res = await window.api.restoreBackup();
         if (res.canceled) return;
 
+        if (res.requiresLegacyPassword && res.filePath && window.api.importLegacyVaultFile) {
+          const secret = window.prompt(
+            'This is a legacy v2/v3 encrypted vault. Enter its password (or 64-char recovery code) to import its records into your v4 vault:'
+          );
+          if (!secret) return;
+          const isHexKey = /^[0-9a-fA-F]{64}$/.test(secret.replace(/[\s-]/g, ''));
+          const migrated = await window.api.importLegacyVaultFile(res.filePath, secret, isHexKey);
+          if (migrated.success) {
+            alert(migrated.message || 'Legacy vault imported into your v4 vault.');
+            onClose();
+            if (onSettingsSaved) onSettingsSaved();
+            window.location.reload();
+          } else {
+            alert(`Failed to import legacy vault: ${migrated.error || 'Unknown error'}`);
+          }
+          return;
+        }
+
         if (res.success) {
           if (res.requiresRelogin) {
             alert(
               res.message ||
-                'Database restored successfully!\n\nThe restored database was created with a different password or encryption key. The vault will now lock so you can log in.'
+                'Vault restored. The vault will now lock so you can unlock it with its password.'
             );
             if (onLockVault) {
               onLockVault();
@@ -225,7 +187,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
             }
             onClose();
           } else {
-            alert(res.message || 'Database successfully imported into active vault!');
+            alert(res.message || 'Database imported into active vault.');
             onClose();
             if (onSettingsSaved) onSettingsSaved();
             window.location.reload();
@@ -234,8 +196,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
           alert(`Failed to import database: ${res.error || 'Unknown error'}`);
         }
       } catch (e: any) {
-        console.error('Error importing database:', e);
-        alert(`An error occurred while importing the database: ${e.message || e}`);
+        alert(`Error restoring or importing database: ${e?.message || e}`);
       }
     };
 
@@ -243,24 +204,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
 
     return createPortal(
       <>
-        <div
-          className="modal-overlay"
-          onClick={onClose}
-        >
-          <div
-            className="modal modal-settings-dialog"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
+        <div className="modal-overlay" onClick={onClose}>
+          <div className="modal settings-modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="settings-modal-header">
               <div className="settings-modal-title-wrap">
-                <Settings className="settings-modal-icon text-accent" size={24} />
+                <Settings className="settings-modal-icon" size={20} />
                 <div>
-                  <h2 className="settings-modal-heading">
-                    Settings & Preferences
-                  </h2>
+                  <h2 className="settings-modal-heading">Settings</h2>
                   <div className="settings-modal-subheading">
-                    Security, automated backups, tactical themes, and vault configuration.
+                    Vault encryption, appearance, backups, and exports
                   </div>
                 </div>
               </div>
@@ -268,13 +220,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
                 type="button"
                 className="btn-icon settings-close-btn"
                 onClick={onClose}
+                aria-label="Close Settings"
               >
-                &times;
+                <X size={20} />
               </button>
             </div>
 
-            <div className="settings-sections-list">
-              {/* Backups & Redundancy Section */}
+            <div className="settings-modal-body">
+              <SecuritySettingsSection
+                onOpenChangePassword={() => {
+                  onClose();
+                  onOpenChangePassword();
+                }}
+                onOpenRecoveryKey={() => {
+                  onClose();
+                  onOpenRecoveryKey();
+                }}
+              />
+
+              <AppearanceSettingsSection
+                theme={theme}
+                onModeChange={handleModeChange}
+                onDensityChange={handleDensityChange}
+                onStartupRouteChange={handleStartupRouteChange}
+                onPrivacyToggle={handlePrivacyToggle}
+                onSectionToggle={handleSectionToggle}
+                onResetTheme={handleResetTheme}
+              />
+
               <BackupSettingsSection
                 backupPath={backupPath}
                 onSelectBackup={handleSelectBackup}
@@ -282,82 +255,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
                 onRestoreBackup={handleRestoreBackup}
               />
 
-              {/* Reports & Export Section */}
               <ReportsSettingsSection onOpenCsvImport={() => setIsCsvImportOpen(true)} />
 
-              {/* Vault Security & Password Section */}
-              <SecuritySettingsSection
-                onOpenChangePassword={onOpenChangePassword}
-                onOpenRecoveryKey={onOpenRecoveryKey}
-              />
-
-              {/* Appearance & Personalization Section */}
-              <AppearanceSettingsSection
-                theme={theme}
-                customColor={customColor}
-                onCustomColorChange={setCustomColor}
-                onAccentChange={handleAccentChange}
-                onCanvasChange={handleCanvasChange}
-                onDensityChange={handleDensityChange}
-                onRadiusChange={handleRadiusChange}
-                onFontChange={handleFontChange}
-                onFontScaleChange={handleFontScaleChange}
-                onStartupRouteChange={handleStartupRouteChange}
-                onPrivacyToggle={handlePrivacyToggle}
-                onResetTheme={handleResetTheme}
-                onWidgetToggle={handleWidgetToggle}
-              />
-
-              {/* Preferences & Mappings Section */}
               <PreferencesSettingsSection
-                onOpenActivityLog={onOpenActivityLog}
+                onOpenActivityLog={
+                  onOpenActivityLog
+                    ? () => {
+                        onClose();
+                        onOpenActivityLog();
+                      }
+                    : undefined
+                }
                 showTotalSetupValue={showTotalSetupValue}
                 onToggleSetupValue={async (checked) => {
                   setShowTotalSetupValue(checked);
-                  if (window.api && window.api.setConfig) {
+                  if (window.api?.setConfig) {
                     await window.api.setConfig('showTotalSetupValue', checked);
                   }
+                  if (onSettingsSaved) onSettingsSaved();
                 }}
                 showCollectionAnalytics={showCollectionAnalytics}
-                onToggleAnalytics={(checked) => {
+                onToggleAnalytics={async (checked) => {
                   setShowCollectionAnalytics(checked);
-                  handleWidgetToggle('collectionAnalytics');
+                  if (window.api?.setConfig) {
+                    await window.api.setConfig('showCollectionAnalytics', checked);
+                  }
+                  if (onSettingsSaved) onSettingsSaved();
                 }}
               />
 
-              {/* Legal, Licensing & Data Sovereignty Section */}
               <AboutLicenseSettingsSection
                 onOpenLicenseModal={() => setIsLicenseModalOpen(true)}
                 onCheckForUpdates={() => setIsUpdateModalOpen(true)}
               />
             </div>
 
-            <div className="modal-actions settings-footer-actions">
-              <button type="button" className="btn-primary settings-done-btn" onClick={onClose}>
+            <div className="modal-actions">
+              <button type="button" className="btn-primary" onClick={onClose}>
                 Done
               </button>
             </div>
           </div>
         </div>
-        {isCsvImportOpen && (
-          <CsvImportModal
-            isOpen={isCsvImportOpen}
-            onClose={() => setIsCsvImportOpen(false)}
-            onImportComplete={() => {
-              if (onSettingsSaved) onSettingsSaved();
-            }}
-          />
-        )}
-        {isLicenseModalOpen && (
-          <LicenseModal
-            isOpen={isLicenseModalOpen}
-            onClose={() => setIsLicenseModalOpen(false)}
-          />
-        )}
+
+        <CsvImportModal
+          isOpen={isCsvImportOpen}
+          onClose={() => setIsCsvImportOpen(false)}
+          onImportComplete={() => {
+            if (onSettingsSaved) onSettingsSaved();
+            window.dispatchEvent(new Event('armoryvault-reload'));
+          }}
+        />
+
+        <LicenseModal isOpen={isLicenseModalOpen} onClose={() => setIsLicenseModalOpen(false)} />
+
         {isUpdateModalOpen && (
           <UpdateModal
             isOpen={isUpdateModalOpen}
             onClose={() => setIsUpdateModalOpen(false)}
+            autoCheckOnOpen={true}
           />
         )}
       </>,

@@ -350,12 +350,36 @@ export interface CustomSchedulePreset {
   }[];
 }
 
+export interface HandloadDeductions {
+  powderId?: number;
+  powderAmountGrains?: number;
+  powderAmount?: number;
+  powderUnit?: 'lbs' | 'oz' | 'grains';
+  primerId?: number;
+  primerCount?: number;
+  brassId?: number;
+  brassCount?: number;
+  bulletId?: number;
+  bulletCount?: number;
+}
+
 declare global {
   interface Window {
     api: {
       isVaultSetup: () => Promise<boolean>;
+      hasLegacyVault?: () => Promise<boolean>;
       isVaultLocked: () => Promise<boolean>;
       setupVault: (password: string) => Promise<string>;
+      migrateLegacyVault?: (
+        legacySecret: string,
+        useRecoveryCode: boolean,
+        newPassword: string
+      ) => Promise<string>;
+      importLegacyVaultFile?: (
+        filePath: string,
+        legacySecret: string,
+        useRecoveryCode: boolean
+      ) => Promise<{ success: boolean; message?: string; error?: string }>;
       unlockVault: (password: string) => Promise<boolean>;
       unlockWithRecoveryCode: (code: string) => Promise<boolean>;
       changePassword: (
@@ -411,7 +435,7 @@ declare global {
 
       getSkus: () => Promise<CustomSkuDatabase>;
       saveSkus: (skus: CustomSkuDatabase) => Promise<boolean>;
-      deleteSku: (skuId: string) => Promise<string>;
+      deleteSku: (skuId: string) => Promise<boolean | string>;
       exportSkusCatalog?: () => Promise<{
         format: string;
         version: number;
@@ -422,25 +446,15 @@ declare global {
       importSkusCatalog?: (
         catalogData: any,
         mode?: 'merge' | 'overwrite'
-      ) => Promise<{ success: boolean; count: number }>;
+      ) => Promise<{ success: boolean; count?: number; importedCount?: number }>;
 
       getCustomSchedulePresets: () => Promise<CustomSchedulePreset[]>;
       saveCustomSchedulePresets: (presets: CustomSchedulePreset[]) => Promise<boolean>;
       manufactureHandloadBatch: (
         ammoId: number,
         quantity: number,
-        deductions: {
-          powderId?: number;
-          powderAmount?: number;
-          powderUnit?: 'lbs' | 'oz' | 'grains';
-          primerId?: number;
-          primerCount?: number;
-          brassId?: number;
-          brassCount?: number;
-          bulletId?: number;
-          bulletCount?: number;
-        }
-      ) => Promise<{ success: boolean; error?: string; remainingStock?: any }>;
+        deductions: HandloadDeductions
+      ) => Promise<{ success: boolean; newAmmoCount?: number; error?: string; remainingStock?: any }>;
 
       savePhoto: (sourcePath: string, filename: string) => Promise<string | null>;
       saveBase64Photo: (base64Data: string, filename: string) => Promise<string | null>;
@@ -455,6 +469,7 @@ declare global {
         success: boolean;
         canceled?: boolean;
         requiresRelogin?: boolean;
+        requiresLegacyPassword?: boolean;
         error?: string;
         filePath?: string;
         type?: string;
@@ -465,6 +480,7 @@ declare global {
         success: boolean;
         canceled?: boolean;
         requiresRelogin?: boolean;
+        requiresLegacyPassword?: boolean;
         error?: string;
         filePath?: string;
         type?: string;
@@ -474,54 +490,6 @@ declare global {
       selectBackupFolder: () => Promise<string | null>;
       getConfig: (key: string) => Promise<any>;
       setConfig: (key: string, value: any) => Promise<void>;
-      saveConfig?: (key: string, value: any) => Promise<void>;
-      archiveModuleData?: (
-        moduleId: string,
-        dataKeys: string[]
-      ) => Promise<{
-        success: boolean;
-        totalRecords?: number;
-        dataKeyCount?: Record<string, number>;
-        error?: string;
-      }>;
-      restoreModuleData?: (
-        moduleId: string
-      ) => Promise<{ success: boolean; restoredRecords?: number; error?: string }>;
-      getModuleArchives?: () => Promise<Record<string, any>>;
-      downloadModule?: (moduleId: string) => Promise<{
-        success: boolean;
-        moduleId?: string;
-        error?: string;
-        fromLocalFallback?: boolean;
-      }>;
-      deleteModuleFiles?: (moduleId: string) => Promise<{ success: boolean; error?: string }>;
-      getInstalledDiskModules?: () => Promise<string[]>;
-      checkRemoteModules?: () => Promise<{
-        success: boolean;
-        modules?: Record<string, any>;
-        version?: string;
-        repository?: string;
-        lastChecked?: string;
-        fromCache?: boolean;
-        error?: string;
-      }>;
-      getModuleBundle?: (moduleId: string) => Promise<{
-        success: boolean;
-        moduleId?: string;
-        manifest?: any;
-        hasBundle?: boolean;
-        jsCode?: string | null;
-        cssCode?: string | null;
-        error?: string;
-      }>;
-      onModuleDownloadProgress?: (
-        callback: (progress: {
-          moduleId: string;
-          percent: number;
-          transferred: number;
-          total: number;
-        }) => void
-      ) => () => void;
 
       selectAndSaveDocument: () => Promise<{ name: string; path: string } | null>;
       selectAndSavePhoto: () => Promise<string[] | null>;
@@ -540,42 +508,6 @@ declare global {
       generateWorkOrder: (data: any) => Promise<string | null>;
       generateInsuranceReport: (data: any) => Promise<string | null>;
       lookupUPC: (upc: string) => Promise<any>;
-      lookupFFL: (params: { zip?: string; state?: string; limit?: number }) => Promise<{
-        success: boolean;
-        count?: number;
-        source?: string;
-        data: Array<{
-          id: number;
-          license_num?: string;
-          business_name: string;
-          trade_name?: string;
-          street?: string;
-          city?: string;
-          state?: string;
-          zip?: string;
-          phone?: string;
-          standard_fee?: number | null;
-        }>;
-      }>;
-      lookupRanges: (params: { zip?: string; state?: string; limit?: number }) => Promise<{
-        success: boolean;
-        count?: number;
-        source?: string;
-        data: Array<{
-          id: number;
-          name: string;
-          trade_name?: string;
-          range_type?: string;
-          street?: string;
-          city?: string;
-          state?: string;
-          zip?: string;
-          phone?: string;
-          lane_fee?: number | null;
-          amenities?: string;
-          is_public?: number;
-        }>;
-      }>;
 
       logRangeSession: (data: {
         firearm_id: number;
@@ -605,76 +537,13 @@ declare global {
       ) => Promise<boolean>;
       selectCSVFile?: () => Promise<{ name: string; path: string; content: string } | null>;
       exportData: (dataString: string, filename: string) => Promise<string | null>;
-      onUpdateMessage: (callback: (msg: any) => void) => () => void;
       restartApp: () => void;
       getPlatform: () => string;
-      getLocalIp: () => Promise<string>;
-      getAllLocalIps?: () => Promise<
-        Array<{ name: string; address: string; score: number; isVirtual: boolean }>
-      >;
-      getPairingInfo?: () => Promise<{
-        primaryIp: string;
-        fallbackIps: string[];
-        hostname: string;
-        port: number;
-        token: string;
-        qrData: string;
-        interfaces: Array<{ name: string; address: string; score: number; isVirtual: boolean }>;
-      }>;
-      getPairingToken?: () => Promise<string | null>;
-      revokePairingToken?: () => Promise<boolean>;
-      // Bluetooth LE Pairing
-      isBluetoothAvailable?: () => Promise<boolean>;
-      scanBleCompanions?: (timeoutSecs?: number) => Promise<DiscoveredCompanion[]>;
-      pairBleCompanion?: (peripheralId: string, pin: string) => Promise<any>;
 
-      // Paired Devices Management
-      getPairedDevices?: () => Promise<PairedDevice[]>;
-      removePairedDevice?: (id: string) => Promise<boolean>;
-      unpairAllDevices?: () => Promise<boolean>;
-      onDeviceUnpaired?: (callback: (data: any) => void) => () => void;
-      onSyncReceived: (callback: () => void) => () => void;
-      onDevicePaired?: (
-        callback: (data: { deviceId?: string; deviceName?: string; deviceType?: string; ipAddress?: string; timestamp?: number; isNew?: boolean }) => void
-      ) => () => void;
-      onVaultLocked: (callback: () => void) => () => void;
-      getSyncQueue: () => Promise<SyncItem[]>;
-      removeSyncItem: (id: number | string) => Promise<number>;
-      clearSyncQueue: () => Promise<boolean>;
-      rejectSyncItem?: (params: {
-        syncId: string;
-        itemType?: string;
-        filename?: string;
-        itemIdentifier?: string;
-        payload?: string;
-        deleteFromMobile?: boolean;
-      }) => Promise<string | null>;
-      getRejectedSyncs?: () => Promise<any[]>;
-      confirmRejectedSyncs?: (ids: string[]) => Promise<number>;
-
-      // New Feature API Methods
       getStorageLocations: () => Promise<StorageLocation[]>;
       addStorageLocation: (loc: StorageLocation) => Promise<number>;
       updateStorageLocation: (id: number, loc: StorageLocation) => Promise<number>;
       deleteStorageLocation: (id: number) => Promise<number>;
-
-      getChronoStrings: () => Promise<ChronoString[]>;
-      addChronoString: (cs: ChronoString) => Promise<number>;
-      deleteChronoString: (id: number) => Promise<number>;
-
-      getTargetAnalyses: () => Promise<TargetAnalysis[]>;
-      addTargetAnalysis: (ta: TargetAnalysis) => Promise<number>;
-      deleteTargetAnalysis: (id: number) => Promise<number>;
-
-      getLoadLadderTests: () => Promise<LoadLadderTest[]>;
-      addLoadLadderTest: (lt: LoadLadderTest) => Promise<number>;
-      updateLoadLadderTest: (id: number, lt: LoadLadderTest) => Promise<number>;
-      deleteLoadLadderTest: (id: number) => Promise<number>;
-
-      getBallisticProfiles: () => Promise<BallisticProfile[]>;
-      addBallisticProfile: (bp: BallisticProfile) => Promise<number>;
-      updateBallisticProfile: (id: number, bp: BallisticProfile) => Promise<number>;
-      deleteBallisticProfile: (id: number) => Promise<number>;
 
       getActivityLog: () => Promise<ActivityLogEntry[]>;
     };
@@ -687,59 +556,15 @@ export interface ActivityLogEntry {
   entityId?: number | string;
   detail?: string;
   timestamp?: string;
-  source?: 'desktop' | 'mobile' | string;
+  source?: string;
 }
 
-// ─── Range Session Malfunction Telemetry ────────────────────────────
 export interface MalfunctionEntry {
   type: 'FTF' | 'FTE' | 'Stovepipe' | 'DoubleFeed' | 'LightStrike' | 'Other';
   roundNumber?: number;
   notes?: string;
 }
 
-// ─── Velocity Chronograph String ────────────────────────────────────
-export interface ChronoString {
-  id?: number;
-  firearmId?: number;
-  firearm_id?: number;
-  ammoId?: number;
-  ammo_id?: number;
-  ammoLabel?: string;
-  shotVelocities?: number[];
-  averageVelocity?: number;
-  standardDeviation?: number;
-  extremeSpread?: number;
-  temperature?: number;
-  distanceYards?: number;
-  date: string;
-  notes?: string;
-  [key: string]: any;
-}
-
-// ─── Target Analysis Record ─────────────────────────────────────────
-export interface TargetAnalysis {
-  id?: number;
-  firearmId?: number;
-  imagePath?: string;
-  photoBase64?: string;
-  shotsCount?: number;
-  groupSizeInches?: number;
-  groupSizeMOA?: number;
-  distanceYards?: number;
-  distance_yards?: number;
-  moa?: number;
-  extreme_spread_inches?: number;
-  mean_radius_inches?: number;
-  shot_count?: number;
-  optic_name?: string;
-  photo_path?: string;
-  pointOfImpactOffsetInches?: { x: number; y: number };
-  date: string;
-  notes?: string;
-  [key: string]: any;
-}
-
-// ─── Storage Location / Safe Item ───────────────────────────────────
 export interface StorageLocation {
   id?: number;
   name: string;
@@ -753,77 +578,6 @@ export interface StorageLocation {
   componentIds?: number[];
 }
 
-// ─── Load Development Ladder Test ───────────────────────────────────
-export interface LoadLadderStep {
-  chargeGrains: number;
-  seatingDepthOAL?: number;
-  velocityAvg?: number;
-  velocitySD?: number;
-  velocityES?: number;
-  groupSizeInches?: number;
-  groupSizeMOA?: number;
-  pressureSigns?:
-    | 'None'
-    | 'Flattened Primer'
-    | 'Cratered Primer'
-    | 'Sticky Bolt'
-    | 'Extractor Mark';
-  notes?: string;
-}
-
-export interface LoadLadderTest {
-  id?: number;
-  caliber: string;
-  bulletManufacturer?: string;
-  bulletName?: string;
-  bulletGrain: number;
-  bulletType?: string;
-  powderManufacturer?: string;
-  powderName: string;
-  primerType?: string;
-  brassManufacturer?: string;
-  distanceYards?: number;
-  steps: LoadLadderStep[];
-  date: string;
-  notes?: string;
-}
-
-// ─── Ballistic Profile / DOPE Card ──────────────────────────────────
-export interface BallisticProfile {
-  id?: number;
-  name: string;
-  firearmId?: number;
-  ammoId?: number;
-  caliber: string;
-  bulletWeight: number;
-  ballisticCoefficient: number;
-  dragModel: 'G1' | 'G7';
-  muzzleVelocity: number;
-  zeroRange: number;
-  sightHeight: number;
-  windSpeed?: number;
-  windAngle?: number;
-  temperature?: number;
-  altitude?: number;
-  barrelTwistRate?: number;
-  barrelTwistDirection?: 'Right' | 'Left';
-  notes?: string;
-}
-
-export interface BallisticSolution {
-  range: number;
-  drop: number;
-  dropMOA: number;
-  dropMIL: number;
-  windDrift: number;
-  windDriftMOA: number;
-  windDriftMIL: number;
-  velocity: number;
-  energy: number;
-  timeOfFlight: number;
-}
-
-// ─── Insurance Item Summary ─────────────────────────────────────────
 export interface InsuranceItem {
   type: 'firearm' | 'accessory' | 'ammo';
   description: string;
@@ -832,80 +586,4 @@ export interface InsuranceItem {
   purchasePrice?: number;
   currentValue?: number;
   photoPath?: string;
-}
-
-export interface PairedDevice {
-  id: string;
-  deviceName: string;
-  deviceType: string;
-  ipAddress?: string;
-  pairedAt: string;
-  lastActiveAt: string;
-  isActive: boolean;
-}
-
-export interface DiscoveredCompanion {
-  id: string;
-  name: string;
-  rssi?: number;
-  is_armoryvault: boolean;
-}
-
-export interface SyncItem {
-  id?: number;
-  type:
-    | 'ammo_adjustment'
-    | 'component_adjustment'
-    | 'accessory_adjustment'
-    | 'firearm_log'
-    | 'firearm_photo'
-    | 'new_firearm'
-    | 'firearm_update'
-    | 'universal_scan'
-    | 'range_session'
-    | 'firearm_maintenance'
-    | 'bill_of_sale_transfer'
-    | 'chrono_string'
-    | 'target_analysis'
-    | 'optic_zero_update'
-    | 'malfunction_report'
-    | 'custom_payload';
-  upcOrId?: string;
-  action?: 'add' | 'remove';
-  count?: number;
-  measurement?: 'rds' | 'boxes' | 'lbs' | 'brick';
-  timestamp: string;
-  firearm_id?: number;
-  firearmId?: number;
-  ammo_id?: number;
-  rounds_fired?: number;
-  date?: string;
-  notes?: string;
-  cost?: number;
-  photo_data?: string;
-  photoBase64?: string;
-  photosBase64?: string[];
-  data?: Record<string, any>;
-  log_type?: string;
-  group_metrics?: any;
-  malfunctions?: MalfunctionEntry[];
-  ammo_compatibility_flag?: any;
-  voice_transcript?: string;
-  audio_base64?: string;
-  bill_of_sale?: any;
-  transfer_id?: string;
-  buyer_name?: string;
-  buyer_dl?: string;
-  sale_price?: number;
-  pdf_base64?: string;
-  // Chrono sync fields
-  chrono_data?: ChronoString;
-  // Target analysis sync fields
-  target_data?: TargetAnalysis;
-  // Custom encrypted payload file fields (*.av*)
-  custom_payload_filename?: string;
-  custom_payload_extension?: string;
-  custom_payload_envelope?: any;
-  custom_payload_data?: any;
-  [key: string]: any;
 }

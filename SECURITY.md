@@ -2,48 +2,25 @@
 
 ## Supported Versions
 
-ArmoryVault Desktop (Tauri v2 Native) is actively maintained. Security updates, cryptographic patches, and critical hotfixes are provided for the following release tracks:
-
-| Version Track | Supported | Notes |
+| Version | Supported | Notes |
 | :--- | :--- | :--- |
-| **v3.x (Main / Production)** | :white_check_mark: Yes | Active Tauri v2 desktop production |
-| **< v3.0.0** | :x: No | Deprecated legacy releases |
-
----
+| 4.x | Yes | Active Tauri v2 release line |
+| < 4.0.0 | No | Legacy releases (one-way vault migration to v4 supported) |
 
 ## Reporting a Vulnerability
 
-We take the cryptographic integrity, privacy, and safety of firearm inventory data with utmost seriousness. If you discover a security vulnerability, encryption flaw, memory safety issue, or local LAN sync vulnerability, please report it immediately.
+If you find a cryptographic flaw, path confinement bypass, memory-handling bug, or other security issue in ArmoryVault, report it privately rather than opening a public issue.
 
-### How to Report
+1. Open the Security tab of `cook0001/armoryvault-source` on GitHub and click **Report a vulnerability** to start a private security advisory.
+2. Do not attach real serial numbers, personal identifying details, or real vault files/keys.
+3. Include the affected OS, ArmoryVault version, and minimal reproduction steps.
 
-1. **GitHub Private Vulnerability Reporting (Preferred)**:
-   - Navigate to the **Security** tab of the repository (`cook0001/ArmoryVault`).
-   - Click **Report a vulnerability** to create a private security advisory.
-   - This ensures details remain confidential while a fix is developed and tested.
+Target response times are 48 hours for initial acknowledgment and 5 business days for triage.
 
-2. **Responsible Disclosure Protocol**:
-   - **Do NOT** open a public issue, discussion thread, or PR containing sensitive vulnerability information.
-   - Never include real serial numbers, names, addresses, or private cryptographic keys in reports or logs.
-   - Provide a clear description including affected platforms (macOS, Windows, Linux) and minimal reproduction steps.
+## Security Architecture
 
-### Response & Remediation Timelines
-
-- **Initial Acknowledgment**: Within **48 hours** of report receipt.
-- **Triage & Assessment**: Within **5 business days**.
-- **Patch Deployment**: Hotfix releases will be compiled and released across macOS, Windows, and Linux via automated GitHub Actions release workflows.
-
----
-
-## Scope & Security Architecture
-
-ArmoryVault operates under a **Strict Zero-Cloud Architecture**:
-
-- **Local Storage & Database**: All firearm records, maintenance logs, NFA tax stamps, and photos reside exclusively in an embedded SQLite database (`rusqlite`) on the user's local filesystem. No data is ever sent to cloud servers, remote databases, or telemetry aggregators.
-- **Local LAN Sync**: Peer-to-peer sync with ArmoryVault Mobile Companion operates strictly within the user's local Wi-Fi subnet using a native Axum HTTP daemon bound to the host interface. Sessions are protected via cryptographic one-time pairing handshakes.
-- **Zero Remote Telemetry**: ArmoryVault includes zero tracking pixels, analytics beacons, or remote logging services.
-- **Memory Safety**: The native backend is built with Rust with bounds checks and strict compiler linter policies.
-
----
-
-*Copyright © 2026 Daniel C. (cook0001). All rights reserved.*
+- Vault encryption: `armoryvault.v4.enc` uses Argon2id (64 MiB, 3 iterations, parallelism 1) to derive a wrapping key for a random 256-bit AES-256-GCM master key, with a separate wrapped recovery key.
+- In-memory working store: While unlocked, records reside in an in-memory SQLite database (`rusqlite`) and are serialized and atomically re-encrypted to disk on mutation. Locking or closing the app drops the in-memory connection and clears key material using `zeroize`.
+- Encrypted attachments: Photos, thumbnails, and documents are stored encrypted on disk (`.avenc`). The custom `local-file://` protocol enforces vault unlock state, canonical path confinement to the app's `photos/` and `documents/` directories, and `Cache-Control: private, no-store`.
+- External file viewing: Opening an attached document with the OS viewer decrypts a copy into a dedicated `.temp_view/` staging directory that is wiped on lock, startup, and exit.
+- Offline operation: There is no background sync daemon, LAN listener, cloud database, or telemetry. Outbound HTTPS calls occur only when the user manually checks GitHub Releases for updates or triggers a UPC barcode lookup.

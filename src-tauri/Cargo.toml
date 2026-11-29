@@ -1,8 +1,9 @@
 [package]
 name = "armoryvault_desktop_tauri"
-version = "3.1.4"
-description = "ArmoryVault Native Desktop Application"
+version = "4.0.0"
+description = "ArmoryVault offline firearm, ammunition, and compliance vault"
 authors = ["cook0001"]
+license = "BSD-3-Clause"
 edition = "2021"
 
 [lib]
@@ -16,7 +17,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
-tauri-plugin-fs = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
@@ -25,38 +25,32 @@ tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# Database: Native Rust SQLite
+# In-memory working database (zero plaintext SQLite on disk)
 rusqlite = { version = "0.41", features = ["bundled"] }
 
-# Cryptography for Vault Security (PBKDF2 + AES-256-GCM)
+# Cryptography: Argon2id + AES-256-GCM + key zeroization (+ PBKDF2 for legacy v2/v3 import)
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 aes-gcm = "0.11"
+zeroize = { version = "1.9", features = ["zeroize_derive"] }
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 sha2 = "0.11"
 hmac = "0.13"
 rand = "0.10"
 hex = "0.4"
 
-# LAN Sync Server (Async HTTP replacing Express)
-tokio = { version = "1", features = ["full"] }
-axum = "0.8"
-tower-http = { version = "0.7", features = ["cors"] }
+# Native in-process PDF generation
+pdf-writer = "0.15"
 
-# Media, Thumbnails, & ZIP Backups
+# Media, thumbnails, ZIP archives, and explicit UPC lookup
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 base64 = "0.23"
 reqwest = { version = "0.13", default-features = false, features = ["default-tls", "json"] }
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-
-# System & Networking Helpers
 dirs = "7"
-local-ip-address = "0.6"
 percent-encoding = "2.3"
 uuid = { version = "1", features = ["v4"] }
-
-# Bluetooth Low Energy (BLE)
-btleplug = "0.13"
 
 [profile.dev]
 opt-level = 1
@@ -70,4 +64,3 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
-

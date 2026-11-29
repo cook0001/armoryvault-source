@@ -10,7 +10,7 @@ on:
         default: false
         required: false
       tag_name:
-        description: 'Release Tag Name (e.g. v2.11.0-beta.1)'
+        description: 'Release Tag Name (e.g. v4.0.0)'
         type: string
         default: ''
         required: false
@@ -51,8 +51,8 @@ jobs:
             echo "Creating draft release for $TAG_NAME (Prerelease: $IS_BETA)..."
             gh release create "$TAG_NAME" \
               --repo "${{ github.repository }}" \
-              --title "ArmoryVault Tauri $TAG_NAME" \
-              --notes "Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes." \
+              --title "ArmoryVault $TAG_NAME" \
+              --notes "Native desktop release for ArmoryVault. See CHANGELOG.md for release notes." \
               --draft \
               --prerelease="$IS_BETA"
           fi
@@ -116,7 +116,7 @@ jobs:
             libayatana-appindicator3-dev
 
       - name: Install frontend dependencies
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Resolve Release Tag Name
         id: resolve-tag
@@ -140,8 +140,8 @@ jobs:
         with:
           args: ${{ matrix.args }}
           tagName: ${{ steps.resolve-tag.outputs.tag }}
-          releaseName: 'ArmoryVault Tauri __VERSION__'
-          releaseBody: 'Cross-platform native desktop release for ArmoryVault (Tauri v2). See CHANGELOG.md for release notes.'
+          releaseName: 'ArmoryVault __VERSION__'
+          releaseBody: 'Native desktop release for ArmoryVault. See CHANGELOG.md for release notes.'
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-beta') || contains(inputs.tag_name, '-beta') }}
 
@@ -161,16 +161,17 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: warn
 
-  notify-store:
-    name: Notify ArmsTrader Store & Finalize Release
+  finalize-release:
+    name: Finalize Release & Checksums
     needs: [build-tauri]
     runs-on: ubuntu-latest
     if: always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true') && !contains(needs.build-tauri.result, 'cancelled')
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download all installer artifacts
         uses: actions/download-artifact@v7
@@ -210,46 +211,14 @@ jobs:
           if [ -z "$TAG_NAME" ]; then
             TAG_NAME="$GITHUB_REF_NAME"
           fi
-          echo "Promoting release $TAG_NAME to public production release..."
+          echo "Publishing release $TAG_NAME..."
           IS_PRERELEASE="false"
           if [[ "$TAG_NAME" == *"-beta"* ]]; then
             IS_PRERELEASE="true"
           fi
           gh release edit "$TAG_NAME" \
             --repo "${{ github.repository }}" \
-            --title "ArmoryVault Tauri $TAG_NAME" \
+            --title "ArmoryVault $TAG_NAME" \
             --draft=false \
             --prerelease="$IS_PRERELEASE" \
             --latest=$([ "$IS_PRERELEASE" = "false" ] && echo "true" || echo "false") || true
-
-      - name: Trigger ArmsTrader Store Direct Sync
-        env:
-          ARMSTRADER_WEBHOOK_KEY: ${{ secrets[format('{0}', 'ARMSTRADER_WEBHOOK_KEY')] }}
-          ADMIN_API_KEY: ${{ secrets[format('{0}', 'ADMIN_API_KEY')] }}
-          ARMSTRADER_DISPATCH_TOKEN: ${{ secrets[format('{0}', 'ARMSTRADER_DISPATCH_TOKEN')] }}
-          INPUT_TAG: ${{ inputs.tag_name }}
-        run: |
-          TAG_NAME="$INPUT_TAG"
-          if [ -z "$TAG_NAME" ]; then
-            TAG_NAME="$GITHUB_REF_NAME"
-          fi
-          echo "ArmoryVault build completed for $TAG_NAME. Attempting to trigger ArmsTrader Store release sync..."
-          KEY="${ARMSTRADER_WEBHOOK_KEY:-$ADMIN_API_KEY}"
-          if [ -n "$KEY" ]; then
-            echo "Notifying ArmsTrader Store direct VPS webhook endpoint..."
-            curl -s -X POST \
-              -H "Authorization: Bearer $KEY" \
-              -H "Content-Type: application/json" \
-              https://armstrader.store/api/admin/sync-downloads \
-              -d "{\"app\": \"armoryvault\"}" || true
-          elif [ -n "$ARMSTRADER_DISPATCH_TOKEN" ]; then
-            echo "Dispatching release sync to cook0001/armstrader.store..."
-            curl -s -X POST \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer $ARMSTRADER_DISPATCH_TOKEN" \
-              https://api.github.com/repos/cook0001/armstrader.store/dispatches \
-              -d "{\"event_type\": \"app_released\", \"client_payload\": {\"app\": \"armoryvault\", \"version\": \"$TAG_NAME\"}}" || true
-          else
-            echo "Notice: Direct webhook keys not configured in repository secrets."
-            echo "ArmsTrader Store autonomous background sync engine will detect and stream these new binaries to the server."
-          fi

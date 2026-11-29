@@ -1,7 +1,7 @@
 import { Search, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useModules } from '../modules/registry/ModuleContext';
+import { getStoredTheme, type ThemeConfig } from '../utils/themeEngine';
 
 interface CommandItem {
   id: string;
@@ -11,18 +11,23 @@ interface CommandItem {
   keywords?: string[];
 }
 
-/**
- * CommandPalette — Global Cmd+K search overlay for quick navigation
- * and common actions. Press Cmd+K (Mac) or Ctrl+K (Win/Linux) to open.
- */
 export const CommandPalette: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [theme, setTheme] = useState<ThemeConfig>(() => getStoredTheme());
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { isInstalled, openModuleCenter } = useModules();
+
+  useEffect(() => {
+    const onTheme = (e: Event) => {
+      const detail = (e as CustomEvent<ThemeConfig>).detail;
+      if (detail) setTheme(detail);
+    };
+    window.addEventListener('armoryvault-theme-change', onTheme);
+    return () => window.removeEventListener('armoryvault-theme-change', onTheme);
+  }, []);
 
   const close = useCallback(() => {
     setIsOpen(false);
@@ -30,15 +35,14 @@ export const CommandPalette: React.FC = () => {
     setSelectedIndex(0);
   }, []);
 
-  // Navigation commands
   const commands: CommandItem[] = useMemo(() => {
     const list: CommandItem[] = [
       {
         id: 'nav-dashboard',
         label: 'Go to Dashboard',
-        sublabel: 'Home / Overview',
+        sublabel: 'Firearms inventory overview',
         action: () => navigate('/'),
-        keywords: ['home', 'overview', 'main'],
+        keywords: ['home', 'overview', 'main', 'firearms'],
       },
       {
         id: 'nav-add-firearm',
@@ -47,9 +51,50 @@ export const CommandPalette: React.FC = () => {
         action: () => navigate('/add'),
         keywords: ['new', 'create', 'gun', 'rifle', 'pistol'],
       },
+      {
+        id: 'nav-ammo',
+        label: theme.sections.reloading ? 'Go to Ammo & Reloading' : 'Go to Ammunition Inventory',
+        sublabel: 'Ammunition stock and handloads',
+        action: () => navigate('/ammo'),
+        keywords: ['ammunition', 'rounds', 'cartridges', 'bullets'],
+      },
+      {
+        id: 'nav-accessories',
+        label: 'Go to Accessories',
+        sublabel: 'Optics, suppressors, lights, mounts, magazines',
+        action: () => navigate('/accessories'),
+        keywords: ['optics', 'scopes', 'suppressors', 'lights', 'holsters'],
+      },
+      {
+        id: 'nav-storage',
+        label: 'Go to Storage Organizer',
+        sublabel: 'Safes, cases, and ammo cans',
+        action: () => navigate('/storage'),
+        keywords: ['safe', 'case', 'organize', 'location', 'container'],
+      },
     ];
 
-    if (isInstalled('boundbook')) {
+    if (theme.sections.reloading) {
+      list.push({
+        id: 'nav-components',
+        label: 'Go to Reloading Components',
+        sublabel: 'Powder, primers, brass, bullets',
+        action: () => navigate('/components'),
+        keywords: ['powder', 'primers', 'brass', 'handload'],
+      });
+    }
+
+    if (theme.sections.maintenance) {
+      list.push({
+        id: 'nav-maintenance',
+        label: 'Go to Maintenance',
+        sublabel: 'Cleaning, parts ledger, and service schedules',
+        action: () => navigate('/maintenance'),
+        keywords: ['cleaning', 'service', 'repair', 'schedule'],
+      });
+    }
+
+    if (theme.sections.boundBook) {
       list.push({
         id: 'nav-bound-book',
         label: 'Go to Bound Book',
@@ -59,108 +104,37 @@ export const CommandPalette: React.FC = () => {
       });
     }
 
-    list.push({
-      id: 'nav-ammo',
-      label: isInstalled('reloading') ? 'Go to Ammo & Reloading' : 'Go to Ammunition Inventory',
-      sublabel: 'Ammunition inventory',
-      action: () => navigate('/ammo'),
-      keywords: ['ammunition', 'rounds', 'cartridges', 'bullets'],
-    });
-
-    if (isInstalled('reloading')) {
-      list.push({
-        id: 'nav-components',
-        label: 'Go to Reloading Components',
-        sublabel: 'Powder, Primers, Brass, Bullets',
-        action: () => navigate('/components'),
-        keywords: ['powder', 'primers', 'brass', 'handload'],
-      });
-    }
-
-    list.push({
-      id: 'nav-accessories',
-      label: 'Go to Accessories',
-      sublabel: 'Optics, Suppressors, Lights, Mounts',
-      action: () => navigate('/accessories'),
-      keywords: ['optics', 'scopes', 'suppressors', 'lights', 'holsters'],
-    });
-
-    if (isInstalled('maintenance')) {
-      list.push({
-        id: 'nav-maintenance',
-        label: 'Go to Maintenance',
-        sublabel: 'Cleaning & service schedules',
-        action: () => navigate('/maintenance'),
-        keywords: ['cleaning', 'service', 'repair', 'schedule'],
-      });
-    }
-
-    if (isInstalled('ballistics')) {
-      list.push({
-        id: 'nav-ballistics',
-        label: 'Go to Ballistics Calculator',
-        sublabel: 'Trajectory & drop tables',
-        action: () => navigate('/ballistics'),
-        keywords: ['trajectory', 'drop', 'calculator', 'ballistic'],
-      });
-    }
-
-    list.push({
-      id: 'nav-storage',
-      label: 'Go to Storage Organizer',
-      sublabel: 'Safes, Cases, Ammo Cans',
-      action: () => navigate('/storage'),
-      keywords: ['safe', 'case', 'organize', 'location', 'container'],
-    });
-
-    if (isInstalled('reloading')) {
-      list.push({
-        id: 'nav-load-dev',
-        label: 'Go to Load Development',
-        sublabel: 'Ladder tests & load data',
-        action: () => navigate('/load-development'),
-        keywords: ['ladder', 'load', 'development', 'recipe'],
-      });
-    }
-
-    if (isInstalled('nfa')) {
+    if (theme.sections.nfa) {
       list.push({
         id: 'nav-nfa',
         label: 'Go to NFA Tracker',
-        sublabel: 'Form 4, SBR, Suppressor stamps',
+        sublabel: 'Form 1, Form 4, SBR, suppressor tax stamps',
         action: () => navigate('/nfa-tracker'),
         keywords: ['nfa', 'form4', 'sbr', 'stamp', 'tax'],
       });
     }
 
-    list.push(
-      {
-        id: 'nav-sync',
-        label: 'Go to Sync Inbox',
-        sublabel: 'Mobile companion sync queue',
-        action: () => navigate('/sync'),
-        keywords: ['mobile', 'phone', 'sync', 'queue', 'companion'],
-      },
-      {
-        id: 'action-module-center',
-        label: 'Open Module Center',
-        sublabel: 'Install, manage, or restore modular features',
-        action: () => openModuleCenter(),
-        keywords: ['module', 'center', 'extensions', 'addons', 'plugins', 'store', 'install'],
-      },
-      {
-        id: 'action-activity-log',
-        label: 'View Activity Audit Log',
-        sublabel: 'Encrypted timeline of vault events & history',
-        action: () => window.dispatchEvent(new Event('armoryvault-open-activity-log')),
-        keywords: ['audit', 'history', 'timeline', 'log', 'activity', 'events'],
-      }
-    );
+    if (theme.sections.labels) {
+      list.push({
+        id: 'nav-labels',
+        label: 'Go to Label Studio',
+        sublabel: 'Batch QR and storage label printing',
+        action: () => navigate('/labels'),
+        keywords: ['labels', 'qr', 'print', 'barcode'],
+      });
+    }
+
+    list.push({
+      id: 'action-activity-log',
+      label: 'View Activity Log',
+      sublabel: 'Timeline of vault events and changes',
+      action: () => window.dispatchEvent(new Event('armoryvault-open-activity-log')),
+      keywords: ['audit', 'history', 'timeline', 'log', 'activity'],
+    });
 
     return list;
-  }, [navigate, isInstalled, openModuleCenter]);
+  }, [navigate, theme.sections]);
 
-  // Filter commands by query
   const filtered = useMemo(() => {
     if (!query.trim()) return commands;
     const lower = query.toLowerCase();
@@ -172,7 +146,6 @@ export const CommandPalette: React.FC = () => {
     );
   }, [commands, query]);
 
-  // Keyboard shortcut: Cmd+K / Ctrl+K
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -184,40 +157,36 @@ export const CommandPalette: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Focus input when opened
   useEffect(() => {
     if (isOpen) {
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [isOpen]);
 
-  // Reset selected index when filtered results change
   useEffect(() => {
     setSelectedIndex(0);
   }, [filtered.length]);
 
-  // Scroll selected item into view
   useEffect(() => {
-    if (listRef.current) {
-      const selected = listRef.current.children[selectedIndex] as HTMLElement;
-      if (selected) {
-        selected.scrollIntoView({ block: 'nearest' });
-      }
+    const selectedEl = listRef.current?.children[selectedIndex] as HTMLElement | undefined;
+    if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+      selectedEl.scrollIntoView({ block: 'nearest' });
     }
   }, [selectedIndex]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
+  const handleInputKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.min(prev + 1, filtered.length - 1));
+      close();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev + 1) % Math.max(filtered.length, 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.max(prev - 1, 0));
+      setSelectedIndex((prev) => (prev - 1 + Math.max(filtered.length, 1)) % Math.max(filtered.length, 1));
     } else if (e.key === 'Enter' && filtered[selectedIndex]) {
       e.preventDefault();
       filtered[selectedIndex].action();
-      close();
-    } else if (e.key === 'Escape') {
       close();
     }
   };
@@ -225,59 +194,55 @@ export const CommandPalette: React.FC = () => {
   if (!isOpen) return null;
 
   return (
-    <div className="command-palette-overlay" onClick={close}>
-      <div className="command-palette" onClick={(e) => e.stopPropagation()}>
-        {/* Search Input */}
-        <div className="command-palette-input-wrap">
+    <div className="command-palette-backdrop" onClick={close}>
+      <div
+        className="command-palette-modal"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label="Command Palette"
+      >
+        <div className="command-palette-input-row">
           <Search size={18} className="command-palette-search-icon" />
           <input
             ref={inputRef}
             type="text"
             className="command-palette-input"
-            placeholder="Type a command or search..."
+            placeholder="Jump to view or action..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
-            autoComplete="off"
-            spellCheck={false}
+            onKeyDown={handleInputKeyDown}
           />
-          <button className="command-palette-close" onClick={close} title="Close (Esc)">
+          <button type="button" className="btn-icon" onClick={close} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        {/* Results */}
-        <div className="command-palette-results" ref={listRef}>
-          {filtered.length === 0 && (
-            <div className="command-palette-empty">No results for &ldquo;{query}&rdquo;</div>
+        <div ref={listRef} className="command-palette-list">
+          {filtered.length === 0 ? (
+            <div className="command-palette-empty">No matching commands</div>
+          ) : (
+            filtered.map((cmd, idx) => (
+              <button
+                key={cmd.id}
+                type="button"
+                className={`command-palette-item ${idx === selectedIndex ? 'selected' : ''}`}
+                onClick={() => {
+                  cmd.action();
+                  close();
+                }}
+                onMouseEnter={() => setSelectedIndex(idx)}
+              >
+                <span className="command-palette-label">{cmd.label}</span>
+                {cmd.sublabel && <span className="command-palette-sublabel">{cmd.sublabel}</span>}
+              </button>
+            ))
           )}
-          {filtered.map((cmd, index) => (
-            <button
-              key={cmd.id}
-              className={`command-palette-item ${index === selectedIndex ? 'selected' : ''}`}
-              onClick={() => {
-                cmd.action();
-                close();
-              }}
-              onMouseEnter={() => setSelectedIndex(index)}
-            >
-              <div className="command-palette-item-label">{cmd.label}</div>
-              {cmd.sublabel && <div className="command-palette-item-sublabel">{cmd.sublabel}</div>}
-            </button>
-          ))}
         </div>
 
-        {/* Footer Hint */}
         <div className="command-palette-footer">
-          <span className="command-palette-kbd">↑↓</span> Navigate
-          <span className="command-palette-kbd" style={{ marginLeft: 12 }}>
-            ↵
-          </span>{' '}
-          Select
-          <span className="command-palette-kbd" style={{ marginLeft: 12 }}>
-            Esc
-          </span>{' '}
-          Close
+          <span>Arrows to navigate</span>
+          <span>Enter to open</span>
+          <span>Esc to close</span>
         </div>
       </div>
     </div>

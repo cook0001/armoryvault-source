@@ -3,9 +3,6 @@ import {
   Calendar,
   CheckCircle,
   Crosshair,
-  DollarSign,
-  FileText,
-  MapPin,
   Target,
   X,
 } from 'lucide-react';
@@ -13,7 +10,6 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutocompleteInput } from '@/components/AutocompleteInput';
 import { Ammo, Firearm } from '@/types';
-import { RangePickerModal } from './RangePickerModal';
 
 interface RangeSessionModalProps {
   isOpen: boolean;
@@ -39,7 +35,6 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
   const [cost, setCost] = useState<string>('');
   const [notes, setNotes] = useState('');
 
-  const [isRangePickerOpen, setIsRangePickerOpen] = useState(false);
   const [showAllAmmo, setShowAllAmmo] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -291,13 +286,6 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
                 <Calendar size={16} className="text-accent" />
                 <h4 className="form-section-title">Session Logistics &amp; Facility</h4>
               </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setIsRangePickerOpen(true)}
-              >
-                <MapPin size={14} /> Browse Facilities
-              </button>
             </div>
 
             <div className="form-grid-3col">
@@ -370,17 +358,6 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
           </div>
         </form>
       </div>
-
-      <RangePickerModal
-        isOpen={isRangePickerOpen}
-        onClose={() => setIsRangePickerOpen(false)}
-        onSelect={(range) => {
-          setLocation(`${range.name} (${range.city}, ${range.state})`);
-          if (range.lane_fee != null && !cost) {
-            setCost(String(range.lane_fee));
-          }
-        }}
-      />
     </div>,
     document.body
   );

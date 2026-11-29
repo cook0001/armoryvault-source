@@ -2,8 +2,8 @@
  * Database layer unit tests — tests the VaultEncryption module directly
  * for schema migrations, ID generation, and data integrity logic.
  *
- * These tests mock the filesystem and crypto to test pure business logic
- * without requiring Electron or a real vault file.
+ * These tests verify schema migration and ID generation logic
+ * without requiring the Tauri backend or a real vault file.
  */
 import { describe, expect, it } from 'vitest';
 

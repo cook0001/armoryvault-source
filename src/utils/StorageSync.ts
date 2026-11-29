@@ -1,7 +1,5 @@
 /**
- * StorageSync — Canonical storage location utilities for ArmoryVault Desktop.
- * Mobile mirror: ArmoryVault_Companion_Nightly/utils/storageCapacity.ts
- * Keep capacity logic and URI parsing in sync across both platforms.
+ * Canonical storage location capacity and lookup utilities for ArmoryVault.
  */
 import type { StorageLocation } from '../types';
 

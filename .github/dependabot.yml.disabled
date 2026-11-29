@@ -24,7 +24,7 @@ updates:
           - "minor"
           - "patch"
 
-  # Maintain dependencies for Cargo (Tauri v2, Axum, Rusqlite, Tokio)
+  # Maintain dependencies for Cargo (Tauri v2, Rusqlite, Argon2, pdf-writer)
   - package-ecosystem: "cargo"
     directory: "/src-tauri"
     schedule:

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="ArmoryVault Icon">
+  <!-- Flat rounded-square base -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#161a20" />
+  <rect x="88" y="88" width="848" height="848" rx="176" fill="none" stroke="#2c3542" stroke-width="16" />
+
+  <!-- Geometric shield silhouette in restrained steel-blue -->
+  <path
+    d="M512 204 L760 288 V512 C760 668 654 780 512 832 C370 780 264 668 264 512 V288 Z"
+    fill="#3b6ea5"
+  />
+
+  <!-- Inner flat vault dial ring -->
+  <circle cx="512" cy="492" r="144" fill="#161a20" />
+  <circle cx="512" cy="492" r="98" fill="none" stroke="#eef2f6" stroke-width="26" />
+
+  <!-- Four cardinal vault locking lugs -->
+  <rect x="494" y="348" width="36" height="54" rx="10" fill="#eef2f6" />
+  <rect x="494" y="582" width="36" height="54" rx="10" fill="#eef2f6" />
+  <rect x="368" y="474" width="54" height="36" rx="10" fill="#eef2f6" />
+  <rect x="602" y="474" width="54" height="36" rx="10" fill="#eef2f6" />
+
+  <!-- Clean geometric center hub -->
+  <circle cx="512" cy="492" r="34" fill="#eef2f6" />
+</svg>

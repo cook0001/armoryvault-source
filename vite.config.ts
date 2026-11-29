@@ -34,7 +34,7 @@ export default defineConfig(() => ({
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
             }
-            if (id.includes('qrcode') || id.includes('react-qr-code')) {
+            if (id.includes('qrcode')) {
               return 'vendor-qr';
             }
             return 'vendor-misc';

@@ -14,16 +14,28 @@ export const ReportsSettingsSection: React.FC<ReportsSettingsSectionProps> = ({
       try {
         const firearms = await window.api.getFirearms();
         const accessories = await window.api.getAccessories();
+        const ammo = window.api.getAmmo ? await window.api.getAmmo() : [];
+        const activeFirearms = firearms.filter((f) => !f.is_sold);
+        const nfaItems = activeFirearms
+          .filter((f) => f.is_nfa)
+          .map((f) => ({
+            name: `${f.make} ${f.model}`,
+            serial: f.serial_number,
+            type: f.nfa_type || 'NFA Registered',
+            value: Number(f.purchase_price) || 0,
+          }));
         const totalValue =
-          firearms.reduce((sum, f) => sum + (Number(f.purchase_price) || 0), 0) +
+          activeFirearms.reduce((sum, f) => sum + (Number(f.purchase_price) || 0), 0) +
           accessories.reduce(
             (sum, a) => sum + (Number(a.value) || 0) * (Number(a.quantity) || 1),
             0
           );
 
         const reportPath = await window.api.generateInsuranceReport({
-          firearms,
+          firearms: activeFirearms,
           accessories,
+          ammo,
+          nfa_items: nfaItems,
           totalValue,
         });
 

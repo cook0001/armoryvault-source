@@ -274,9 +274,7 @@ export const FirearmDetails = () => {
         sold_to_name: firearm.sold_to_name || '',
       });
       if (res) {
-        alert(
-          'Bill of Sale PDF successfully compiled via Typst and saved to your Vault documents directory!'
-        );
+        alert('Bill of Sale PDF exported successfully.');
       }
     } catch (err: any) {
       console.error('Failed to generate Bill of Sale:', err);
@@ -1130,7 +1128,7 @@ export const FirearmDetails = () => {
                   disabled={isGeneratingBOS}
                   onClick={handleGenerateBillOfSale}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: '8px' }}
-                  title="Generate official Typst Firearm Bill of Sale & Transfer Record PDF"
+                  title="Generate Firearm Bill of Sale & Transfer Record PDF"
                 >
                   <FileText size={14} />{' '}
                   {isGeneratingBOS ? 'Compiling PDF...' : 'Bill of Sale (PDF)'}

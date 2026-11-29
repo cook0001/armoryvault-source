@@ -1,6 +1,6 @@
 import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { AlertCircle, CheckCircle, Download, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -95,11 +95,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         <div className="modal-header">
           <div className="modal-header-left">
             <div className="modal-header-icon-badge">
-              <Sparkles size={20} className="text-emerald-400" />
+              <RefreshCw size={18} className="text-accent-color" />
             </div>
             <div>
               <h2 className="modal-title">Software Updates</h2>
-              <p className="modal-subtitle">Cryptographically verified OTA update channel</p>
+              <p className="modal-subtitle">Signed GitHub Releases update check</p>
             </div>
           </div>
           <button type="button" className="btn-icon" onClick={onClose} title="Close">
@@ -110,18 +110,18 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         <div className="modal-body">
           {status === 'checking' && (
             <div className="update-status-box">
-              <Loader2 size={36} className="animate-spin text-emerald-400" />
+              <Loader2 size={32} className="animate-spin text-accent-color" />
               <p className="update-status-title">Checking for updates...</p>
-              <p className="update-status-desc">Querying verified release manifests and signatures</p>
+              <p className="update-status-desc">Querying GitHub Releases manifest and signature</p>
             </div>
           )}
 
           {status === 'up-to-date' && (
             <div className="update-status-box">
-              <CheckCircle size={36} className="text-emerald-400" />
+              <CheckCircle size={32} className="text-success-color" />
               <p className="update-status-title">ArmoryVault is up to date</p>
               <p className="update-status-desc">
-                You are currently running the latest certified release. All signatures and modules are synchronized.
+                You are running the latest release.
               </p>
             </div>
           )}

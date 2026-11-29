@@ -1,6 +1,5 @@
 #![allow(clippy::explicit_counter_loop)]
 
-use super::module_db::ModuleDbManager;
 use rusqlite::{params, Connection, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -131,7 +130,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
 
         let query = format!("SELECT * FROM \"{}\"", table_name);
         let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
 
         let mut rows_to_insert = Vec::new();
@@ -263,7 +262,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
 
         let query = format!("SELECT * FROM \"{}\"", table_name);
         let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
 
         let mut rows_to_insert = Vec::new();
@@ -351,7 +350,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
 
         let query = format!("SELECT * FROM \"{}\"", table_name);
         let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
 
         let mut rows_to_insert = Vec::new();
@@ -423,7 +422,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
     if let Some(table_name) = find_matching_table(&src_conn, loc_cands) {
         let query = format!("SELECT * FROM \"{}\"", table_name);
         let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
 
         let mut rows_to_insert = Vec::new();
@@ -470,7 +469,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
 
         let query = format!("SELECT * FROM \"{}\"", table_name);
         let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
         let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
 
         let mut rows_to_insert = Vec::new();
@@ -504,7 +503,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
     if let Some(table_name) = find_matching_table(&src_conn, sku_cands) {
         let query = format!("SELECT * FROM \"{}\"", table_name);
         if let Ok(mut stmt) = src_conn.prepare(&query) {
-            let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+            let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
             if col_names.len() >= 2 {
                 if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
                     for r in rows.flatten() {
@@ -522,7 +521,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
     if let Some(table_name) = find_matching_table(&src_conn, log_cands) {
         let query = format!("SELECT * FROM \"{}\"", table_name);
         if let Ok(mut stmt) = src_conn.prepare(&query) {
-            let col_names: Vec<String> = stmt.column_names().into_iter().map(|s| s.to_string()).collect();
+            let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
             let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
             let ts_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("timestamp"));
             let act_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("action"));
@@ -1094,6 +1093,33 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
         }
     }
 
+    // 4b. Reloading Components (Core)
+    let comp_keys = &["components", "reloading", "reloading_components", "reloading_supplies"];
+    if let Some(list) = get_json_array(root_json, comp_keys) {
+        let mut cur_max_id: i64 = tx
+            .query_row("SELECT COALESCE(MAX(id), 0) FROM components", [], |r| r.get(0))
+            .unwrap_or(0);
+
+        for item in list {
+            let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            cur_max_id += 1;
+            let id = if orig_id > 0 { orig_id } else { cur_max_id };
+
+            let mut comp_clone = item.clone();
+            if let Some(obj) = comp_clone.as_object_mut() {
+                obj.insert("id".to_string(), Value::Number(id.into()));
+            }
+            let c_type = comp_clone.get("type").and_then(|v| v.as_str());
+            let caliber = comp_clone.get("caliber").and_then(|v| v.as_str());
+            let data = serde_json::to_string(&comp_clone).unwrap_or_default();
+
+            tx.execute(
+                "INSERT OR REPLACE INTO components (id, type, caliber, data) VALUES (?1, ?2, ?3, ?4)",
+                params![id, c_type, caliber, data],
+            ).map_err(|e| e.to_string())?;
+        }
+    }
+
     // 5. Custom SKUs (Core)
     let sku_keys = &["skus", "barcodes", "custom_skus"];
     for k in sku_keys {
@@ -1122,7 +1148,7 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
         }
     }
 
-    // 7. KV Meta (Core & Pairing Token)
+    // 7. KV Meta & Custom Schedule Presets
     let kv_keys = &["kv_meta", "meta", "metadata"];
     for k in kv_keys {
         if let Some(meta_map) = root_json.get(*k).and_then(|v| v.as_object()) {
@@ -1140,180 +1166,14 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
         }
     }
 
-    // 8. Paired Devices (Companion devices & keys)
-    let device_keys = &["paired_devices", "devices"];
-    if let Some(list) = get_json_array(root_json, device_keys) {
-        for dev in list {
-            if let Some(id) = dev.get("id").and_then(|v| v.as_str()) {
-                let name = dev.get("deviceName").or_else(|| dev.get("device_name")).and_then(|v| v.as_str()).unwrap_or("Companion");
-                let dev_type = dev.get("deviceType").or_else(|| dev.get("device_type")).and_then(|v| v.as_str()).unwrap_or("mobile");
-                let ip = dev.get("ipAddress").or_else(|| dev.get("ip_address")).and_then(|v| v.as_str());
-                let paired_at = dev.get("pairedAt").or_else(|| dev.get("paired_at")).and_then(|v| v.as_str()).unwrap_or("");
-                let last_active = dev.get("lastActiveAt").or_else(|| dev.get("last_active_at")).and_then(|v| v.as_str()).unwrap_or("");
-                let is_active = dev.get("isActive")
-                    .or_else(|| dev.get("is_active"))
-                    .map(|v| {
-                        if let Some(b) = v.as_bool() {
-                            if b { 1 } else { 0 }
-                        } else {
-                            v.as_i64().unwrap_or(1)
-                        }
-                    })
-                    .unwrap_or(1);
-                let device_token = dev.get("deviceToken").or_else(|| dev.get("device_token")).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
-                let device_key = dev.get("deviceKey").or_else(|| dev.get("device_key")).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
-
-                let _ = tx.execute(
-                    "INSERT OR REPLACE INTO paired_devices (id, device_name, device_type, ip_address, paired_at, last_active_at, is_active, device_token, device_key)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![id, name, dev_type, ip, paired_at, last_active, is_active, device_token, device_key],
-                );
-            }
-        }
-    }
-
-    // 9. Sync Queue (Staged items pending review)
-    let sync_keys = &["sync_queue", "syncQueue"];
-    if let Some(list) = get_json_array(root_json, sync_keys) {
-        for item in list {
-            let id = item.get("id").or_else(|| item.get("syncId")).and_then(|v| v.as_str());
-            let created_at = item.get("createdAt").or_else(|| item.get("created_at")).and_then(|v| v.as_i64()).unwrap_or(0);
-            if let Some(id_str) = id {
-                let payload_str = serde_json::to_string(item).unwrap_or_default();
-                let _ = tx.execute(
-                    "INSERT OR REPLACE INTO sync_queue (id, payload, created_at) VALUES (?1, ?2, ?3)",
-                    params![id_str, payload_str, created_at],
-                );
-            }
-        }
+    if let Some(presets) = root_json.get("custom_schedule_presets") {
+        let data = serde_json::to_string(presets).unwrap_or_default();
+        let _ = tx.execute(
+            "INSERT OR REPLACE INTO kv_meta (key, value) VALUES ('custom_schedule_presets', ?1)",
+            params![data],
+        );
     }
 
     tx.commit().map_err(|e| e.to_string())?;
-
-    // Migrate module collections into their dedicated SQLite files in module_data/
-    migrate_module_collections(root_json)?;
-
-    Ok(())
-}
-
-/// Migrates module-specific collections into their dedicated SQLite database files in module_data/
-pub fn migrate_module_collections(root_json: &Value) -> Result<(), String> {
-    // A. Reloading Module Database: `module_data/reloading.sqlite`
-    if let Ok(mut r_conn) = ModuleDbManager::get_connection("reloading") {
-        if let Ok(r_tx) = r_conn.transaction() {
-            let comp_keys = &["components", "reloading", "reloading_components", "reloading_supplies"];
-            if let Some(list) = get_json_array(root_json, comp_keys) {
-                for (idx, item) in list.iter().enumerate() {
-                    let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                    let id = if orig_id > 0 { orig_id } else { (idx + 1) as i64 };
-                    let c_type = item.get("type").and_then(|v| v.as_str());
-                    let caliber = item.get("caliber").and_then(|v| v.as_str());
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = r_tx.execute(
-                        "INSERT OR REPLACE INTO components (id, type, caliber, data) VALUES (?1, ?2, ?3, ?4)",
-                        params![id, c_type, caliber, data],
-                    );
-                }
-            }
-
-            // Load Recipes
-            if let Some(list) = root_json.get("load_recipes").or_else(|| root_json.get("reloading_recipes")).and_then(|v| v.as_array()) {
-                for (idx, item) in list.iter().enumerate() {
-                    let id_str = get_id_str(item, idx + 1);
-                    let caliber = item.get("caliber").and_then(|v| v.as_str());
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = r_tx.execute(
-                        "INSERT OR REPLACE INTO load_recipes (id, caliber, data) VALUES (?1, ?2, ?3)",
-                        params![id_str, caliber, data],
-                    );
-                }
-            }
-
-            // Load Ladder Tests
-            if let Some(list) = root_json.get("load_ladder_tests").and_then(|v| v.as_array()) {
-                for (idx, item) in list.iter().enumerate() {
-                    let id_str = get_id_str(item, idx + 1);
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = r_tx.execute(
-                        "INSERT OR REPLACE INTO load_ladder_tests (id, data) VALUES (?1, ?2)",
-                        params![id_str, data],
-                    );
-                }
-            }
-
-            // Chrono Strings
-            if let Some(list) = root_json.get("chrono_strings").and_then(|v| v.as_array()) {
-                for (idx, item) in list.iter().enumerate() {
-                    let id_str = get_id_str(item, idx + 1);
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = r_tx.execute(
-                        "INSERT OR REPLACE INTO chrono_strings (id, data) VALUES (?1, ?2)",
-                        params![id_str, data],
-                    );
-                }
-            }
-
-            // Target Analyses
-            if let Some(list) = root_json.get("target_analyses").and_then(|v| v.as_array()) {
-                for (idx, item) in list.iter().enumerate() {
-                    let id_str = get_id_str(item, idx + 1);
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = r_tx.execute(
-                        "INSERT OR REPLACE INTO target_analyses (id, data) VALUES (?1, ?2)",
-                        params![id_str, data],
-                    );
-                }
-            }
-
-            let _ = r_tx.commit();
-        }
-    }
-
-    // B. Ballistics Module Database: `module_data/ballistics.sqlite`
-    if let Ok(mut b_conn) = ModuleDbManager::get_connection("ballistics") {
-        if let Ok(b_tx) = b_conn.transaction() {
-            if let Some(list) = root_json.get("ballistic_profiles").and_then(|v| v.as_array()) {
-                for (idx, item) in list.iter().enumerate() {
-                    let id_str = get_id_str(item, idx + 1);
-                    let name = item.get("name").and_then(|v| v.as_str());
-                    let caliber = item.get("caliber").and_then(|v| v.as_str());
-                    let data = serde_json::to_string(item).unwrap_or_default();
-                    let _ = b_tx.execute(
-                        "INSERT OR REPLACE INTO ballistic_profiles (id, name, caliber, data) VALUES (?1, ?2, ?3, ?4)",
-                        params![id_str, name, caliber, data],
-                    );
-                }
-            }
-            let _ = b_tx.commit();
-        }
-    }
-
-    // C. Maintenance Module Database: `module_data/maintenance.sqlite`
-    if let Ok(m_conn) = ModuleDbManager::get_connection("maintenance") {
-        if let Some(presets) = root_json.get("custom_schedule_presets") {
-            let data = serde_json::to_string(presets).unwrap_or_default();
-            let _ = m_conn.execute(
-                "INSERT OR REPLACE INTO custom_schedule_presets (id, data) VALUES ('default', ?1)",
-                params![data],
-            );
-        }
-    }
-
-    // D. Optics Module Database: `module_data/optics.sqlite`
-    if let Ok(o_conn) = ModuleDbManager::get_connection("optics") {
-        if let Some(list) = root_json.get("optics_vault_inventory").and_then(|v| v.as_array()) {
-            for (idx, item) in list.iter().enumerate() {
-                let id_str = get_id_str(item, idx + 1);
-                let sn = item.get("serial_number").and_then(|v| v.as_str());
-                let fid = item.get("firearm_id").and_then(|v| v.as_i64());
-                let data = serde_json::to_string(item).unwrap_or_default();
-                let _ = o_conn.execute(
-                    "INSERT OR REPLACE INTO optics_inventory (id, serial_number, firearm_id, data) VALUES (?1, ?2, ?3, ?4)",
-                    params![id_str, sn, fid, data],
-                );
-            }
-        }
-    }
-
     Ok(())
 }

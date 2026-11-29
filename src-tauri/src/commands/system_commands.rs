@@ -1,66 +1,54 @@
 use crate::commands::vault_commands::AppState;
-use crate::storage::db::Database;
-use crate::storage::paths::AppPaths;
-use crate::storage::MediaManager;
+use crate::crypto::VaultCrypto;
+use crate::storage::{AppPaths, Database, MediaManager};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
 #[tauri::command]
-pub fn get_local_ip() -> String {
-    local_ip_address::local_ip()
-        .map(|ip| ip.to_string())
-        .unwrap_or_else(|_| "127.0.0.1".to_string())
+pub fn save_base64_photo(
+    base64_data: String,
+    filename: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    MediaManager::save_base64_photo(&vault, &base64_data, &filename)
 }
 
 #[tauri::command]
-pub fn get_all_local_ips() -> Vec<String> {
-    local_ip_address::list_afinet_netifas()
-        .map(|list| list.into_iter().map(|(_, ip)| ip.to_string()).collect())
-        .unwrap_or_else(|_| vec!["127.0.0.1".to_string()])
+pub fn save_base64_document(
+    base64_data: String,
+    filename: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    MediaManager::save_base64_document(&vault, &base64_data, &filename)
 }
 
 #[tauri::command]
-pub fn save_base64_photo(base64_data: String, filename: String) -> Result<String, String> {
-    MediaManager::save_base64_photo(&base64_data, &filename)
+pub fn save_photo(
+    source_path: String,
+    filename: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    MediaManager::save_photo_bytes(&vault, &bytes, &filename)
 }
 
 #[tauri::command]
-pub fn save_base64_document(base64_data: String, filename: String) -> Result<String, String> {
-    MediaManager::save_base64_document(&base64_data, &filename)
-}
-
-#[tauri::command]
-pub fn save_photo(source_path: String, filename: String) -> Result<String, String> {
-    let photos_dir = AppPaths::get_photos_dir();
-    let _ = std::fs::create_dir_all(&photos_dir);
-    let target_path = photos_dir.join(&filename);
-
-    std::fs::copy(&source_path, &target_path).map_err(|e| e.to_string())?;
-
-    // Thumbnail generation
-    if let Ok(data) = std::fs::read(&target_path) {
-        if let Ok(img) = image::load_from_memory(&data) {
-            let thumb = img.thumbnail(200, 200);
-            let thumb_path = photos_dir.join(format!("thumb_{}", filename));
-            let _ = thumb.save(thumb_path);
-        }
-    }
-
-    Ok(target_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-pub fn save_document(source_path: String, filename: String) -> Result<String, String> {
-    let docs_dir = AppPaths::get_documents_dir();
-    let _ = std::fs::create_dir_all(&docs_dir);
-    let target_path = docs_dir.join(&filename);
-
-    std::fs::copy(&source_path, &target_path).map_err(|e| e.to_string())?;
-    Ok(target_path.to_string_lossy().to_string())
+pub fn save_document(
+    source_path: String,
+    filename: String,
+    state: State<AppState>,
+) -> Result<String, String> {
+    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    MediaManager::save_document_bytes(&vault, &bytes, &filename)
 }
 
 #[tauri::command]
@@ -93,8 +81,10 @@ pub fn select_backup_folder() -> Option<String> {
             json!({})
         };
         cfg["backup_folder"] = json!(folder_str.clone());
-        cfg["backupPath"] = json!(folder_str.clone());
-        let _ = std::fs::write(config_path, serde_json::to_string_pretty(&cfg).unwrap_or_default());
+        let _ = std::fs::write(
+            config_path,
+            serde_json::to_string_pretty(&cfg).unwrap_or_default(),
+        );
         let _ = perform_auto_backup();
         Some(folder_str)
     } else {
@@ -102,8 +92,8 @@ pub fn select_backup_folder() -> Option<String> {
     }
 }
 
-/// Automatically copies active encrypted stores to the configured backup folder with date-stamping
-/// and rotates the directory to retain only the 5 most recent date-stamped backups.
+/// Copies the active v4 encrypted vault to the configured backup directory with date-stamping
+/// and retains only the 5 most recent backups.
 pub fn perform_auto_backup() -> Result<(), String> {
     let backup_dir = match get_backup_folder() {
         Some(d) if !d.trim().is_empty() => PathBuf::from(d),
@@ -114,62 +104,35 @@ pub fn perform_auto_backup() -> Result<(), String> {
         return Ok(());
     }
 
-    let app_data = AppPaths::get_app_data_dir();
-    let date_str = chrono::Utc::now().format("%Y-%m-%d").to_string();
-
-    // 1. Copy active encrypted stores with date-stamped filenames
-    let vault_enc = app_data.join("firearms_inventory.enc");
+    let vault_enc = AppPaths::get_v4_vault_path();
     if vault_enc.exists() {
-        let dest = backup_dir.join(format!("ArmoryVault_Backup_{}.enc", date_str));
+        let date_str = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let dest = backup_dir.join(format!("ArmoryVault_Backup_{}.v4.enc", date_str));
         let _ = std::fs::copy(&vault_enc, dest);
     }
 
-    let skus_enc = app_data.join("skus_database.enc");
-    if skus_enc.exists() {
-        let dest = backup_dir.join(format!("ArmoryVault_Skus_Backup_{}.enc", date_str));
-        let _ = std::fs::copy(&skus_enc, dest);
-    }
-
-    let act_enc = app_data.join("activity_log.enc");
-    if act_enc.exists() {
-        let dest = backup_dir.join(format!("ArmoryVault_ActivityLog_Backup_{}.enc", date_str));
-        let _ = std::fs::copy(&act_enc, dest);
-    }
-
-    // 2. Rotate: Keep only the 5 most recent date-stamped backups
-    const MAX_BACKUPS: usize = 5;
-    if let Ok(entries) = std::fs::read_dir(&backup_dir) {
-        let mut backup_files: Vec<PathBuf> = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with("ArmoryVault_Backup_") && name.ends_with(".enc") {
-                    backup_files.push(path);
-                }
-            }
-        }
-
-        backup_files.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
-
-        if backup_files.len() > MAX_BACKUPS {
-            for old_file in &backup_files[MAX_BACKUPS..] {
-                if let Some(name) = old_file.file_name().and_then(|n| n.to_str()) {
-                    let date_part = name
-                        .strip_prefix("ArmoryVault_Backup_")
-                        .and_then(|s| s.strip_suffix(".enc"));
-                    let _ = std::fs::remove_file(old_file);
-                    if let Some(date) = date_part {
-                        let old_skus = backup_dir.join(format!("ArmoryVault_Skus_Backup_{}.enc", date));
-                        let _ = std::fs::remove_file(old_skus);
-                        let old_act = backup_dir.join(format!("ArmoryVault_ActivityLog_Backup_{}.enc", date));
-                        let _ = std::fs::remove_file(old_act);
-                    }
-                }
-            }
-        }
-    }
-
+    rotate_backups(&backup_dir, 5);
     Ok(())
+}
+
+fn rotate_backups(backup_dir: &Path, max_backups: usize) {
+    let Ok(entries) = std::fs::read_dir(backup_dir) else {
+        return;
+    };
+    let mut backup_files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("ArmoryVault_Backup_") && n.ends_with(".v4.enc"))
+        })
+        .collect();
+
+    backup_files.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+    for old_file in backup_files.iter().skip(max_backups) {
+        let _ = std::fs::remove_file(old_file);
+    }
 }
 
 fn add_dir_to_zip<W: Write + std::io::Seek>(
@@ -202,60 +165,28 @@ fn add_dir_to_zip<W: Write + std::io::Seek>(
     Ok(())
 }
 
-#[tauri::command]
-pub fn create_zip_backup() -> Result<Value, String> {
-    let default_date = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let default_filename = format!("ArmoryVault_Full_Backup_{}.zip", default_date);
-
-    let picked = rfd::FileDialog::new()
-        .set_title("Save Full Backup Archive (.zip)")
-        .set_file_name(&default_filename)
-        .add_filter("Zip Archives (*.zip)", &["zip"])
-        .save_file();
-
-    let zip_path = match picked {
-        Some(p) => p,
-        None => return Ok(json!({ "success": false, "canceled": true })),
-    };
-
-    let file = std::fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+pub fn create_zip_backup_from_dir(app_data: &Path, zip_path: &Path) -> Result<Value, String> {
+    let file = std::fs::File::create(zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    let app_data = AppPaths::get_app_data_dir();
-
-    // Package root database & vault artifacts
-    for filename in &[
-        "firearms_inventory.enc",
-        "activity_log.enc",
-        "skus_database.enc",
-        "config.json",
-    ] {
+    for filename in ["armoryvault.v4.enc", "config.json"] {
         let f_path = app_data.join(filename);
         if f_path.exists() && f_path.is_file() {
-            zip.start_file(*filename, options).map_err(|e| e.to_string())?;
+            zip.start_file(filename, options).map_err(|e| e.to_string())?;
             let data = std::fs::read(&f_path).map_err(|e| e.to_string())?;
             zip.write_all(&data).map_err(|e| e.to_string())?;
         }
     }
 
-    // Package dedicated module databases (module_data/*.sqlite)
-    let module_dir = app_data.join("module_data");
-    if module_dir.exists() {
-        add_dir_to_zip(&mut zip, &app_data, &module_dir, options)?;
-    }
-
-    // Package photos directory
-    let photos_dir = AppPaths::get_photos_dir();
+    let photos_dir = app_data.join("photos");
     if photos_dir.exists() {
-        add_dir_to_zip(&mut zip, &app_data, &photos_dir, options)?;
+        add_dir_to_zip(&mut zip, app_data, &photos_dir, options)?;
     }
 
-    // Package documents directory
-    let docs_dir = AppPaths::get_documents_dir();
+    let docs_dir = app_data.join("documents");
     if docs_dir.exists() {
-        add_dir_to_zip(&mut zip, &app_data, &docs_dir, options)?;
+        add_dir_to_zip(&mut zip, app_data, &docs_dir, options)?;
     }
 
     zip.finish().map_err(|e| e.to_string())?;
@@ -267,19 +198,259 @@ pub fn create_zip_backup() -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub fn create_zip_backup() -> Result<Value, String> {
+    let default_date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let default_filename = format!("ArmoryVault_Full_Backup_{}.zip", default_date);
+
+    let picked = rfd::FileDialog::new()
+        .set_title("Save Full Encrypted Backup Archive (.zip)")
+        .set_file_name(&default_filename)
+        .add_filter("Zip Archives (*.zip)", &["zip"])
+        .save_file();
+
+    let zip_path = match picked {
+        Some(p) => p,
+        None => return Ok(json!({ "success": false, "canceled": true })),
+    };
+
+    create_zip_backup_from_dir(&AppPaths::get_app_data_dir(), &zip_path)
+}
+
+pub fn restore_backup_from_path_in_dir(
+    state: &AppState,
+    app_data: &Path,
+    backup_path: &Path,
+) -> Result<Value, String> {
+    let ext = backup_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    let v4_path = app_data.join("armoryvault.v4.enc");
+    let timestamp = chrono::Utc::now().timestamp_millis();
+
+    if ext == "enc" {
+        if VaultCrypto::is_v4_file(backup_path) {
+            if v4_path.exists() {
+                let _ = std::fs::copy(
+                    &v4_path,
+                    app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
+                );
+            }
+            std::fs::copy(backup_path, &v4_path).map_err(|e| e.to_string())?;
+
+            let unlocked_json = {
+                let mut vault_guard = state.vault.lock().map_err(|e| e.to_string())?;
+                if !vault_guard.is_locked() {
+                    match vault_guard.decrypt_vault() {
+                        Ok(json_str) => Some(json_str),
+                        Err(_) => {
+                            vault_guard.lock();
+                            None
+                        }
+                    }
+                } else {
+                    None
+                }
+            };
+
+            if let Some(json_str) = unlocked_json {
+                let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+                crate::commands::vault_commands::initialize_unlocked_state(&mut db_guard, &json_str)?;
+                return Ok(json!({
+                    "success": true,
+                    "requiresRelogin": false,
+                    "filePath": backup_path.to_string_lossy().to_string(),
+                    "type": "v4_enc",
+                    "message": "Encrypted v4 vault restored successfully."
+                }));
+            }
+
+            let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
+            *db_guard = None;
+            return Ok(json!({
+                "success": true,
+                "requiresRelogin": true,
+                "filePath": backup_path.to_string_lossy().to_string(),
+                "type": "v4_enc",
+                "message": "Encrypted v4 vault restored. Unlock with that vault's password."
+            }));
+        }
+
+        if VaultCrypto::is_legacy_v2_v3_file(backup_path) {
+            return Ok(json!({
+                "success": false,
+                "requiresLegacyPassword": true,
+                "filePath": backup_path.to_string_lossy().to_string(),
+                "type": "legacy_enc",
+                "message": "Legacy v2/v3 vault detected. Enter its password or recovery code to import into v4."
+            }));
+        }
+
+        return Err("Selected .enc file is neither a valid v4 vault nor a legacy v2/v3 vault".to_string());
+    }
+
+    if ext == "zip" {
+        let file = std::fs::File::open(backup_path).map_err(|e| e.to_string())?;
+        let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+
+        // Extract into a staging directory first to validate contents before touching active vault.
+        let staging_dir = app_data.join(format!(".restore_stage_{}", timestamp));
+        std::fs::create_dir_all(&staging_dir).map_err(|e| e.to_string())?;
+
+        let mut found_v4: Option<PathBuf> = None;
+        let mut found_legacy: Option<PathBuf> = None;
+
+        for i in 0..archive.len() {
+            let mut item = archive.by_index(i).map_err(|e| e.to_string())?;
+            let Some(enclosed) = item.enclosed_name().map(|p| p.to_owned()) else {
+                continue;
+            };
+            let outpath = staging_dir.join(&enclosed);
+            if item.is_dir() {
+                let _ = std::fs::create_dir_all(&outpath);
+            } else {
+                if let Some(parent) = outpath.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
+                std::io::copy(&mut item, &mut outfile).map_err(|e| e.to_string())?;
+
+                let lower = enclosed.to_string_lossy().to_lowercase();
+                if lower.ends_with(".v4.enc") || VaultCrypto::is_v4_file(&outpath) {
+                    found_v4 = Some(outpath);
+                } else if lower.ends_with("firearms_inventory.enc")
+                    || (lower.ends_with(".enc") && VaultCrypto::is_legacy_v2_v3_file(&outpath))
+                {
+                    found_legacy = Some(outpath);
+                }
+            }
+        }
+
+        if let Some(v4_staged) = found_v4 {
+            if v4_path.exists() {
+                let _ = std::fs::copy(
+                    &v4_path,
+                    app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
+                );
+            }
+            std::fs::copy(&v4_staged, &v4_path).map_err(|e| e.to_string())?;
+
+            // Copy staged photos/ and documents/ if present.
+            for sub in ["photos", "documents"] {
+                let src_sub = staging_dir.join(sub);
+                if src_sub.is_dir() {
+                    let dst_sub = app_data.join(sub);
+                    let _ = std::fs::create_dir_all(&dst_sub);
+                    if let Ok(entries) = std::fs::read_dir(&src_sub) {
+                        for entry in entries.flatten() {
+                            if entry.path().is_file() {
+                                if let Some(name) = entry.file_name().to_str() {
+                                    if let Ok(safe) = AppPaths::sanitize_filename(name) {
+                                        let _ = std::fs::copy(entry.path(), dst_sub.join(safe));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let _ = std::fs::remove_dir_all(&staging_dir);
+
+            // Force clean re-unlock so the restored vault's keys & media stay consistent.
+            if let Ok(mut db_guard) = state.db.lock() {
+                *db_guard = None;
+            }
+            if let Ok(mut vault_guard) = state.vault.lock() {
+                vault_guard.lock();
+            }
+            return Ok(json!({
+                "success": true,
+                "requiresRelogin": true,
+                "filePath": backup_path.to_string_lossy().to_string(),
+                "type": "zip",
+                "message": "Full v4 backup archive restored. Please unlock your vault."
+            }));
+        }
+
+        if let Some(legacy_staged) = found_legacy {
+            return Ok(json!({
+                "success": false,
+                "requiresLegacyPassword": true,
+                "filePath": legacy_staged.to_string_lossy().to_string(),
+                "type": "legacy_enc",
+                "message": "Archive contains a legacy v2/v3 vault. Enter its password or recovery code to import."
+            }));
+        }
+
+        let _ = std::fs::remove_dir_all(&staging_dir);
+        return Err("Backup archive does not contain a recognized ArmoryVault vault file".to_string());
+    }
+
+    if state.is_locked() {
+        return Err("Unlock your vault before importing SQLite, JSON, or CSV files".to_string());
+    }
+
+    // Properly drop `db_guard` BEFORE calling `state.flush_vault()` to prevent mutex deadlock.
+    if ext == "sqlite" || ext == "db" || ext == "sqlite3" {
+        let count = state.with_db_mut(|conn| Database::import_from_sqlite(conn, backup_path))?;
+        state.flush_vault()?;
+        return Ok(json!({
+            "success": true,
+            "requiresRelogin": false,
+            "filePath": backup_path.to_string_lossy().to_string(),
+            "type": "sqlite",
+            "count": count,
+            "message": format!("Imported {} records from SQLite database.", count)
+        }));
+    }
+
+    if ext == "json" {
+        let content = std::fs::read_to_string(backup_path).map_err(|e| e.to_string())?;
+        let val: Value =
+            serde_json::from_str(&content).map_err(|e| format!("Invalid JSON file: {}", e))?;
+        state.with_db_mut(|conn| Database::import_json(conn, &val))?;
+        state.flush_vault()?;
+        return Ok(json!({
+            "success": true,
+            "requiresRelogin": false,
+            "filePath": backup_path.to_string_lossy().to_string(),
+            "type": "json",
+            "message": "JSON inventory imported into active vault."
+        }));
+    }
+
+    if ext == "csv" || ext == "tsv" {
+        let count = state.with_db_mut(|conn| Database::import_csv(conn, backup_path))?;
+        state.flush_vault()?;
+        return Ok(json!({
+            "success": true,
+            "requiresRelogin": false,
+            "filePath": backup_path.to_string_lossy().to_string(),
+            "type": "csv",
+            "count": count,
+            "message": format!("Imported {} records from spreadsheet.", count)
+        }));
+    }
+
+    Err("Unsupported file format. Use .enc, .zip, .sqlite, .db, .json, .csv, or .tsv".to_string())
+}
+
+#[tauri::command]
 pub fn restore_backup(state: State<AppState>) -> Result<Value, String> {
     let picked = rfd::FileDialog::new()
-        .set_title("Select Database File to Restore or Import")
+        .set_title("Select Vault Backup or Database to Restore / Import")
         .add_filter(
-            "All Supported Databases (*.enc, *.zip, *.sqlite, *.db, *.json, *.csv, *.tsv, *.bak)",
-            &["enc", "zip", "sqlite", "db", "sqlite3", "json", "csv", "tsv", "bak"],
+            "Supported Files (*.enc, *.zip, *.sqlite, *.db, *.json, *.csv, *.tsv)",
+            &["enc", "zip", "sqlite", "db", "sqlite3", "json", "csv", "tsv"],
         )
-        .add_filter("Encrypted Vault (*.enc, *.bak)", &["enc", "bak"])
+        .add_filter("Encrypted Vault (*.enc)", &["enc"])
         .add_filter("Full Backup Archive (*.zip)", &["zip"])
         .add_filter("SQLite Database (*.sqlite, *.db, *.sqlite3)", &["sqlite", "db", "sqlite3"])
-        .add_filter("JSON Database Export (*.json)", &["json"])
-        .add_filter("Spreadsheets & CSV (*.csv, *.tsv)", &["csv", "tsv"])
-        .add_filter("All Files (*.*)", &["*"])
+        .add_filter("JSON Export (*.json)", &["json"])
+        .add_filter("Spreadsheets (*.csv, *.tsv)", &["csv", "tsv"])
         .pick_file();
 
     let backup_path = match picked {
@@ -287,308 +458,7 @@ pub fn restore_backup(state: State<AppState>) -> Result<Value, String> {
         None => return Ok(json!({ "canceled": true })),
     };
 
-    let ext = backup_path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-
-    let app_data = AppPaths::get_app_data_dir();
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
-
-    // 1. Create safety backup copies of current active encrypted stores
-    let current_vault = app_data.join("firearms_inventory.enc");
-    if current_vault.exists() {
-        let _ = std::fs::copy(
-            &current_vault,
-            app_data.join(format!("firearms_inventory_pre_restore_{}.enc.bak", timestamp)),
-        );
-    }
-    let current_act = app_data.join("activity_log.enc");
-    if current_act.exists() {
-        let _ = std::fs::copy(
-            &current_act,
-            app_data.join(format!("activity_log_pre_restore_{}.enc.bak", timestamp)),
-        );
-    }
-    let current_skus = app_data.join("skus_database.enc");
-    if current_skus.exists() {
-        let _ = std::fs::copy(
-            &current_skus,
-            app_data.join(format!("skus_database_pre_restore_{}.enc.bak", timestamp)),
-        );
-    }
-
-    if ext == "enc" || ext == "bak" {
-        let file_stem = backup_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-
-        let dest_filename = if file_stem.contains("activity_log") || file_stem.contains("activitylog") {
-            "activity_log.enc"
-        } else if file_stem.contains("sku") {
-            "skus_database.enc"
-        } else {
-            "firearms_inventory.enc"
-        };
-
-        let dest = app_data.join(dest_filename);
-        std::fs::copy(&backup_path, &dest).map_err(|e| e.to_string())?;
-
-        // If vault is currently unlocked, check if the current master key decrypts it
-        let mut vault_guard = state.vault.lock().map_err(|e| e.to_string())?;
-        if !vault_guard.is_locked() {
-            if let Ok(decrypted_json) = vault_guard.decrypt_vault() {
-                let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-                crate::commands::vault_commands::initialize_unlocked_state(&vault_guard, &mut db_guard, &decrypted_json)?;
-
-                return Ok(json!({
-                    "success": true,
-                    "requiresRelogin": false,
-                    "filePath": backup_path.to_string_lossy().to_string(),
-                    "type": "enc"
-                }));
-            } else {
-                // Cannot decrypt with current key -> must lock and relogin
-                vault_guard.lock_vault();
-                let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-                *db_guard = None;
-                return Ok(json!({
-                    "success": true,
-                    "requiresRelogin": true,
-                    "filePath": backup_path.to_string_lossy().to_string(),
-                    "type": "enc"
-                }));
-            }
-        }
-
-        return Ok(json!({
-            "success": true,
-            "requiresRelogin": true,
-            "filePath": backup_path.to_string_lossy().to_string(),
-            "type": "enc"
-        }));
-    } else if ext == "zip" {
-        let file = std::fs::File::open(&backup_path).map_err(|e| e.to_string())?;
-        let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-
-        let mut extracted_enc = false;
-        let mut extracted_sqlite = None;
-        let mut extracted_json = None;
-
-        for i in 0..archive.len() {
-            let mut item = archive.by_index(i).map_err(|e| e.to_string())?;
-            let enclosed = match item.enclosed_name() {
-                Some(n) => n.to_owned(),
-                None => continue,
-            };
-            let outpath = app_data.join(&enclosed);
-            if item.is_dir() {
-                let _ = std::fs::create_dir_all(&outpath);
-            } else {
-                if let Some(p) = outpath.parent() {
-                    let _ = std::fs::create_dir_all(p);
-                }
-                let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
-                std::io::copy(&mut item, &mut outfile).map_err(|e| e.to_string())?;
-
-                let filename = enclosed.to_string_lossy().to_lowercase();
-                if filename.ends_with("firearms_inventory.enc") {
-                    extracted_enc = true;
-                } else if filename.ends_with(".enc") && !filename.contains("activity_log") && !filename.contains("activitylog") && !filename.contains("sku") {
-                    let _ = std::fs::copy(&outpath, app_data.join("firearms_inventory.enc"));
-                    extracted_enc = true;
-                } else if filename.ends_with(".sqlite") || filename.ends_with(".db") || filename.ends_with(".sqlite3") {
-                    extracted_sqlite = Some(outpath.clone());
-                } else if filename.ends_with("firearms_inventory.json") || filename.ends_with(".json") {
-                    extracted_json = Some(outpath.clone());
-                }
-            }
-        }
-
-        if extracted_enc {
-            let mut vault_guard = state.vault.lock().map_err(|e| e.to_string())?;
-            if !vault_guard.is_locked() {
-                if let Ok(decrypted_json) = vault_guard.decrypt_vault() {
-                    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-                    crate::commands::vault_commands::initialize_unlocked_state(&vault_guard, &mut db_guard, &decrypted_json)?;
-
-                    return Ok(json!({
-                        "success": true,
-                        "requiresRelogin": false,
-                        "filePath": backup_path.to_string_lossy().to_string(),
-                        "type": "zip"
-                    }));
-                } else {
-                    vault_guard.lock_vault();
-                    let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-                    *db_guard = None;
-                }
-            }
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": true,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "zip"
-            }));
-        } else if let Some(sqlite_file) = extracted_sqlite {
-            let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-            if let Some(conn) = db_guard.as_mut() {
-                Database::import_from_sqlite(conn, &sqlite_file)?;
-                let _ = state.flush_vault();
-                let _ = state.flush_activity_log();
-                let _ = state.flush_skus();
-                let _ = std::fs::remove_file(&sqlite_file);
-                return Ok(json!({
-                    "success": true,
-                    "requiresRelogin": false,
-                    "filePath": backup_path.to_string_lossy().to_string(),
-                    "type": "zip"
-                }));
-            } else {
-                let dest = app_data.join("armoryvault.sqlite");
-                if sqlite_file != dest {
-                    let _ = std::fs::copy(&sqlite_file, &dest);
-                }
-                return Ok(json!({
-                    "success": true,
-                    "requiresRelogin": true,
-                    "filePath": backup_path.to_string_lossy().to_string(),
-                    "type": "zip"
-                }));
-            }
-        } else if let Some(json_file) = extracted_json {
-            let content = std::fs::read_to_string(&json_file).map_err(|e| e.to_string())?;
-            if let Ok(val) = serde_json::from_str::<Value>(&content) {
-                let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-                if let Some(conn) = db_guard.as_mut() {
-                    Database::import_legacy_json(conn, &val)?;
-                    let _ = state.flush_vault();
-                    let _ = state.flush_activity_log();
-                    let _ = state.flush_skus();
-                    let _ = std::fs::remove_file(&json_file);
-                    return Ok(json!({
-                        "success": true,
-                        "requiresRelogin": false,
-                        "filePath": backup_path.to_string_lossy().to_string(),
-                        "type": "zip"
-                    }));
-                } else {
-                    let dest = app_data.join("firearms_inventory.json");
-                    if json_file != dest {
-                        let _ = std::fs::copy(&json_file, &dest);
-                    }
-                    return Ok(json!({
-                        "success": true,
-                        "requiresRelogin": true,
-                        "filePath": backup_path.to_string_lossy().to_string(),
-                        "type": "zip"
-                    }));
-                }
-            }
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": true,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "zip"
-            }));
-        }
-
-        return Ok(json!({
-            "success": true,
-            "requiresRelogin": true,
-            "filePath": backup_path.to_string_lossy().to_string(),
-            "type": "zip"
-        }));
-    } else if ext == "sqlite" || ext == "db" || ext == "sqlite3" {
-        let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-        if let Some(conn) = db_guard.as_mut() {
-            let count = Database::import_from_sqlite(conn, &backup_path)?;
-            let _ = state.flush_vault();
-            let _ = state.flush_activity_log();
-            let _ = state.flush_skus();
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": false,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "sqlite",
-                "count": count,
-                "message": format!("Imported {} records from SQLite database successfully!", count)
-            }));
-        } else {
-            let dest = app_data.join("armoryvault.sqlite");
-            std::fs::copy(&backup_path, &dest).map_err(|e| e.to_string())?;
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": true,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "sqlite",
-                "message": "SQLite database staged. Please unlock or set up your vault to complete import."
-            }));
-        }
-    } else if ext == "json" {
-        let content = std::fs::read_to_string(&backup_path).map_err(|e| e.to_string())?;
-        let val: Value = serde_json::from_str(&content)
-            .map_err(|e| format!("Invalid JSON database export: {}", e))?;
-
-        let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-        if let Some(conn) = db_guard.as_mut() {
-            Database::import_legacy_json(conn, &val)?;
-            let _ = state.flush_vault();
-            let _ = state.flush_activity_log();
-            let _ = state.flush_skus();
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": false,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "json",
-                "message": "JSON database imported successfully into active vault!"
-            }));
-        } else {
-            let dest = app_data.join("firearms_inventory.json");
-            std::fs::copy(&backup_path, &dest).map_err(|e| e.to_string())?;
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": true,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "json",
-                "message": "JSON database staged. Please unlock or set up your vault to complete import."
-            }));
-        }
-    } else if ext == "csv" || ext == "tsv" {
-        let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-        if let Some(conn) = db_guard.as_mut() {
-            let count = Database::import_csv(conn, &backup_path)?;
-            let _ = state.flush_vault();
-            let _ = state.flush_activity_log();
-            let _ = state.flush_skus();
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": false,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "csv",
-                "count": count,
-                "message": format!("Imported {} records from spreadsheet successfully into active vault!", count)
-            }));
-        } else {
-            let dest = app_data.join(format!("imported_records.{}", ext));
-            std::fs::copy(&backup_path, &dest).map_err(|e| e.to_string())?;
-            return Ok(json!({
-                "success": true,
-                "requiresRelogin": true,
-                "filePath": backup_path.to_string_lossy().to_string(),
-                "type": "csv",
-                "message": "Spreadsheet database staged. Please unlock or set up your vault to complete import."
-            }));
-        }
-    }
-
-    Err("Unsupported database format. Must be .enc, .zip, .sqlite, .db, .json, .csv, .tsv, or .bak".to_string())
+    restore_backup_from_path_in_dir(&state, &AppPaths::get_app_data_dir(), &backup_path)
 }
 
 #[tauri::command]
@@ -597,7 +467,7 @@ pub fn import_database(state: State<AppState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn select_and_save_photo() -> Result<Option<Vec<String>>, String> {
+pub fn select_and_save_photo(state: State<AppState>) -> Result<Option<Vec<String>>, String> {
     let picked = rfd::FileDialog::new()
         .set_title("Select Photo")
         .add_filter("Images", &["jpg", "jpeg", "png", "webp", "gif"])
@@ -608,9 +478,8 @@ pub fn select_and_save_photo() -> Result<Option<Vec<String>>, String> {
         _ => return Ok(None),
     };
 
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
     let mut saved_paths = Vec::new();
-    let photos_dir = AppPaths::get_photos_dir();
-    let _ = std::fs::create_dir_all(&photos_dir);
 
     for src in files {
         let ext = src
@@ -624,16 +493,10 @@ pub fn select_and_save_photo() -> Result<Option<Vec<String>>, String> {
             rand::random::<u32>(),
             ext
         );
-        let dest = photos_dir.join(&filename);
-        if std::fs::copy(&src, &dest).is_ok() {
-            if let Ok(data) = std::fs::read(&dest) {
-                if let Ok(img) = image::load_from_memory(&data) {
-                    let thumb = img.thumbnail(200, 200);
-                    let thumb_path = photos_dir.join(format!("thumb_{}", filename));
-                    let _ = thumb.save(thumb_path);
-                }
+        if let Ok(bytes) = std::fs::read(&src) {
+            if let Ok(saved) = MediaManager::save_photo_bytes(&vault, &bytes, &filename) {
+                saved_paths.push(saved);
             }
-            saved_paths.push(dest.to_string_lossy().to_string());
         }
     }
 
@@ -645,7 +508,7 @@ pub fn select_and_save_photo() -> Result<Option<Vec<String>>, String> {
 }
 
 #[tauri::command]
-pub fn select_and_save_document() -> Result<Option<Value>, String> {
+pub fn select_and_save_document(state: State<AppState>) -> Result<Option<Value>, String> {
     let picked = rfd::FileDialog::new()
         .set_title("Select Document")
         .add_filter("Documents", &["pdf", "jpg", "jpeg", "png"])
@@ -662,11 +525,10 @@ pub fn select_and_save_document() -> Result<Option<Value>, String> {
         .unwrap_or("pdf")
         .to_lowercase();
     let filename = format!("doc_{}.{}", chrono::Utc::now().timestamp_millis(), ext);
-    let docs_dir = AppPaths::get_documents_dir();
-    let _ = std::fs::create_dir_all(&docs_dir);
-    let dest = docs_dir.join(&filename);
+    let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
 
-    std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    let saved_path = MediaManager::save_document_bytes(&vault, &bytes, &filename)?;
 
     let orig_name = src
         .file_name()
@@ -676,20 +538,16 @@ pub fn select_and_save_document() -> Result<Option<Value>, String> {
 
     Ok(Some(json!({
         "name": orig_name,
-        "path": dest.to_string_lossy().to_string()
+        "path": saved_path
     })))
 }
 
 #[tauri::command]
 pub fn select_csv_file() -> Result<Option<Value>, String> {
     let picked = rfd::FileDialog::new()
-        .set_title("Select CSV / TSV File to Import")
+        .set_title("Select CSV / TSV / JSON File to Import")
         .add_filter("CSV & Spreadsheets (*.csv, *.tsv, *.txt)", &["csv", "tsv", "txt"])
-        .add_filter(
-            "All Supported Import Files (*.csv, *.tsv, *.txt, *.json, *.load, *.loadbench, *.ldb, *.avr)",
-            &["csv", "tsv", "txt", "json", "load", "loadbench", "ldb", "avr"],
-        )
-        .add_filter("All Files (*.*)", &["*"])
+        .add_filter("JSON Files (*.json)", &["json"])
         .pick_file();
 
     let path = match picked {
@@ -709,6 +567,28 @@ pub fn select_csv_file() -> Result<Option<Value>, String> {
         "path": path.to_string_lossy().to_string(),
         "content": content
     })))
+}
+
+#[tauri::command]
+pub fn save_text_file(content: String, default_name: String) -> Result<Option<String>, String> {
+    let safe_default = AppPaths::sanitize_filename(&default_name).unwrap_or_else(|_| "export.txt".to_string());
+    let ext = Path::new(&safe_default)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("csv");
+
+    let picked = rfd::FileDialog::new()
+        .set_title("Export File")
+        .set_file_name(&safe_default)
+        .add_filter("Export File", &[ext])
+        .save_file();
+
+    let Some(output_path) = picked else {
+        return Ok(None);
+    };
+
+    std::fs::write(&output_path, content).map_err(|e| e.to_string())?;
+    Ok(Some(output_path.to_string_lossy().to_string()))
 }
 
 #[tauri::command]
@@ -744,77 +624,86 @@ pub fn save_qr_image(item_name: String, qr_data_url: String) -> Result<bool, Str
     Ok(true)
 }
 
+/// Opens a confined vault attachment (decrypting into private `.temp_view/` if encrypted;
+/// purged on vault lock and startup) using Tauri's OS opener plugin.
 #[tauri::command]
-pub fn open_external_file(file_path: String) -> Result<(), String> {
-    let clean_path = if file_path.starts_with("file://") {
-        file_path.replace("file://", "")
-    } else {
-        file_path
-    };
+pub fn open_external_file(
+    file_path: String,
+    app_handle: AppHandle,
+    state: State<AppState>,
+) -> Result<(), String> {
+    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
+    let requested = PathBuf::from(clean);
 
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg(&clean_path).spawn();
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("cmd").args(&["/c", "start", "", &clean_path]).spawn();
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(&clean_path).spawn();
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    if vault.is_locked() {
+        return Err("Vault is locked".to_string());
     }
 
-    Ok(())
+    let (bytes, logical) = MediaManager::read_media_bytes(&vault, &requested)?;
+    let safe_name = logical
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| AppPaths::sanitize_filename(n).ok())
+        .unwrap_or_else(|| "attachment.bin".to_string());
+
+    let temp_path = AppPaths::get_temp_view_dir().join(safe_name);
+    std::fs::write(&temp_path, bytes).map_err(|e| format!("Failed preparing preview file: {}", e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600));
+    }
+
+    app_handle
+        .opener()
+        .open_path(temp_path.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| format!("Failed opening attachment: {}", e))
+}
+
+/// Opens strictly validated `https://` or `http://` URLs via Tauri's opener plugin.
+#[tauri::command]
+pub fn open_url(url: String, app_handle: AppHandle) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Only http:// and https:// URLs may be opened externally".to_string());
+    }
+    app_handle
+        .opener()
+        .open_url(trimmed.to_string(), None::<&str>)
+        .map_err(|e| format!("Failed opening URL: {}", e))
 }
 
 #[tauri::command]
-pub fn open_url(url: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg(&url).spawn();
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("cmd").args(&["/c", "start", "", &url]).spawn();
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-    }
-
-    Ok(())
+pub fn read_file_base64(file_path: String, state: State<AppState>) -> Result<Option<String>, String> {
+    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    let (bytes, _) = MediaManager::read_media_bytes(&vault, Path::new(clean))?;
+    Ok(Some(base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        bytes,
+    )))
 }
 
 #[tauri::command]
-pub fn read_file_base64(file_path: String) -> Result<Option<String>, String> {
-    let clean_path = if file_path.starts_with("file://") {
-        file_path.replace("file://", "")
-    } else {
-        file_path
-    };
-    let bytes = std::fs::read(&clean_path).map_err(|e| e.to_string())?;
-    Ok(Some(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)))
-}
-
-#[tauri::command]
-pub fn read_file_buffer(file_path: String) -> Result<Option<Vec<u8>>, String> {
-    let clean_path = if file_path.starts_with("file://") {
-        file_path.replace("file://", "")
-    } else {
-        file_path
-    };
-    let bytes = std::fs::read(&clean_path).map_err(|e| e.to_string())?;
+pub fn read_file_buffer(file_path: String, state: State<AppState>) -> Result<Option<Vec<u8>>, String> {
+    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
+    let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    let (bytes, _) = MediaManager::read_media_bytes(&vault, Path::new(clean))?;
     Ok(Some(bytes))
 }
 
+/// Explicit, user-triggered UPC lookup against upcitemdb.com.
 #[tauri::command]
 pub async fn lookup_upc(upc: String) -> Result<Option<Value>, String> {
-    let clean_upc = upc.trim();
+    let clean_upc: String = upc.trim().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if clean_upc.is_empty() {
         return Ok(None);
     }
-    let url = format!("https://api.upcitemdb.com/prod/trial/lookup?upc={}", clean_upc);
+    let url = format!(
+        "https://api.upcitemdb.com/prod/trial/lookup?upc={}",
+        clean_upc
+    );
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -846,62 +735,206 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_auto_backup_rotation() {
+    fn test_v4_auto_backup_rotation() {
         let temp_dir = std::env::temp_dir().join(format!(
-            "av_test_backup_{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_millis()
+            "av_v4_test_backup_{}",
+            rand::random::<u64>()
         ));
-        let _ = std::fs::create_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).unwrap();
 
-        // Prepopulate with 7 date-stamped backup files
         for i in 1..=7 {
-            let fname = format!("ArmoryVault_Backup_2026-08-{:02}.enc", i);
-            let skus_fname = format!("ArmoryVault_Skus_Backup_2026-08-{:02}.enc", i);
-            let act_fname = format!("ArmoryVault_ActivityLog_Backup_2026-08-{:02}.enc", i);
-            let _ = std::fs::write(temp_dir.join(fname), b"vault-test");
-            let _ = std::fs::write(temp_dir.join(skus_fname), b"skus-test");
-            let _ = std::fs::write(temp_dir.join(act_fname), b"act-test");
+            let fname = format!("ArmoryVault_Backup_2026-08-{:02}.v4.enc", i);
+            std::fs::write(temp_dir.join(fname), b"v4-vault").unwrap();
         }
 
-        let entries = std::fs::read_dir(&temp_dir).unwrap();
-        let mut backup_files: Vec<PathBuf> = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with("ArmoryVault_Backup_") && name.ends_with(".enc") {
-                    backup_files.push(path);
-                }
-            }
-        }
-        backup_files.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
-        assert_eq!(backup_files.len(), 7);
+        rotate_backups(&temp_dir, 5);
 
-        const MAX_BACKUPS: usize = 5;
-        for old_file in &backup_files[MAX_BACKUPS..] {
-            if let Some(name) = old_file.file_name().and_then(|n| n.to_str()) {
-                let date_part = name
-                    .strip_prefix("ArmoryVault_Backup_")
-                    .and_then(|s| s.strip_suffix(".enc"));
-                let _ = std::fs::remove_file(old_file);
-                if let Some(date) = date_part {
-                    let old_skus = temp_dir.join(format!("ArmoryVault_Skus_Backup_{}.enc", date));
-                    let _ = std::fs::remove_file(old_skus);
-                    let old_act = temp_dir.join(format!("ArmoryVault_ActivityLog_Backup_{}.enc", date));
-                    let _ = std::fs::remove_file(old_act);
-                }
-            }
-        }
-
-        let remaining_entries: Vec<_> = std::fs::read_dir(&temp_dir).unwrap().flatten().collect();
-        assert_eq!(remaining_entries.len(), 15);
-        assert!(!temp_dir.join("ArmoryVault_Backup_2026-08-01.enc").exists());
-        assert!(!temp_dir.join("ArmoryVault_Skus_Backup_2026-08-01.enc").exists());
-        assert!(temp_dir.join("ArmoryVault_Backup_2026-08-07.enc").exists());
+        let remaining: Vec<_> = std::fs::read_dir(&temp_dir).unwrap().flatten().collect();
+        assert_eq!(remaining.len(), 5);
+        assert!(!temp_dir.join("ArmoryVault_Backup_2026-08-01.v4.enc").exists());
+        assert!(!temp_dir.join("ArmoryVault_Backup_2026-08-02.v4.enc").exists());
+        assert!(temp_dir.join("ArmoryVault_Backup_2026-08-07.v4.enc").exists());
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
-}
 
+    #[test]
+    fn test_zip_backup_and_restore_roundtrip_with_encrypted_media() {
+        use crate::storage::InventoryStore;
+
+        let base = std::env::temp_dir().join(format!("av_zip_rt_{}", rand::random::<u64>()));
+        let src_data = base.join("src_data");
+        let dst_data = base.join("dst_data");
+        std::fs::create_dir_all(src_data.join("photos")).unwrap();
+        std::fs::create_dir_all(src_data.join("documents")).unwrap();
+        std::fs::create_dir_all(&dst_data).unwrap();
+
+        let src_vault_path = src_data.join("armoryvault.v4.enc");
+        let src_state = AppState::new(src_vault_path.clone());
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        Database::init(&conn).unwrap();
+        InventoryStore::insert_firearm(
+            &conn,
+            json!({ "make": "HK", "model": "USP 9", "serial": "HK-24-001", "caliber": "9mm" }),
+        )
+        .unwrap();
+        let initial_json = InventoryStore::export_vault_json(&conn).unwrap();
+        {
+            let mut v = src_state.vault.lock().unwrap();
+            v.setup_vault("BackupPass123!", &initial_json).unwrap();
+            MediaManager::save_document_bytes_in_dir(
+                &v,
+                &src_data.join("documents"),
+                b"%PDF-1.7\nReceipt\n%%EOF",
+                "receipt.pdf",
+            )
+            .unwrap();
+        }
+        *src_state.db.lock().unwrap() = Some(conn);
+
+        let zip_path = base.join("backup.zip");
+        let backup_res = create_zip_backup_from_dir(&src_data, &zip_path).unwrap();
+        assert_eq!(backup_res["success"], true);
+        assert!(zip_path.exists());
+
+        // Restore into a fresh destination directory and verify vault + encrypted attachment restored.
+        let dst_vault_path = dst_data.join("armoryvault.v4.enc");
+        let dst_state = AppState::new(dst_vault_path.clone());
+        let restore_res =
+            restore_backup_from_path_in_dir(&dst_state, &dst_data, &zip_path).unwrap();
+        assert_eq!(restore_res["success"], true);
+        assert_eq!(restore_res["requiresRelogin"], true);
+        assert!(dst_state.is_locked());
+        assert!(dst_vault_path.exists());
+        assert!(dst_data.join("documents").join("receipt.pdf.avenc").exists());
+
+        // Unlock restored vault and decrypt restored attachment.
+        let mut restored_vault = VaultCrypto::new(dst_vault_path);
+        let decrypted_json = restored_vault.unlock_vault("BackupPass123!").unwrap();
+        assert!(decrypted_json.contains("HK-24-001"));
+        let (doc_bytes, _) = MediaManager::read_media_bytes_in_dirs(
+            &restored_vault,
+            &dst_data.join("documents").join("receipt.pdf"),
+            &dst_data.join("photos"),
+            &dst_data.join("documents"),
+        )
+        .unwrap();
+        assert_eq!(doc_bytes, b"%PDF-1.7\nReceipt\n%%EOF");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_invalid_zip_restore_leaves_active_vault_intact() {
+        let base = std::env::temp_dir().join(format!("av_bad_zip_{}", rand::random::<u64>()));
+        let app_data = base.join("app_data");
+        std::fs::create_dir_all(&app_data).unwrap();
+
+        let vault_path = app_data.join("armoryvault.v4.enc");
+        let state = AppState::new(vault_path.clone());
+        {
+            let mut v = state.vault.lock().unwrap();
+            v.setup_vault("IntactVault99!", "{\"firearms\":[]}").unwrap();
+        }
+        let original_bytes = std::fs::read(&vault_path).unwrap();
+
+        // Build a valid ZIP archive containing only an unrelated text file.
+        let bad_zip = base.join("unrelated.zip");
+        {
+            let f = std::fs::File::create(&bad_zip).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            zw.start_file("readme.txt", SimpleFileOptions::default()).unwrap();
+            zw.write_all(b"not a vault").unwrap();
+            zw.finish().unwrap();
+        }
+
+        let err = restore_backup_from_path_in_dir(&state, &app_data, &bad_zip);
+        assert!(err.is_err());
+        assert_eq!(std::fs::read(&vault_path).unwrap(), original_bytes);
+        assert!(!state.is_locked());
+
+        // Verify no leftover `.restore_stage_*` directories remain.
+        let leftover_stages = std::fs::read_dir(&app_data)
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.starts_with(".restore_stage_"))
+            })
+            .count();
+        assert_eq!(leftover_stages, 0);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_restore_backup_json_csv_sqlite_no_deadlock_and_persists() {
+        use crate::storage::InventoryStore;
+
+        let base = std::env::temp_dir().join(format!("av_imp_dl_{}", rand::random::<u64>()));
+        let app_data = base.join("app_data");
+        std::fs::create_dir_all(&app_data).unwrap();
+
+        let vault_path = app_data.join("armoryvault.v4.enc");
+        let state = AppState::new(vault_path.clone());
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        Database::init(&conn).unwrap();
+        let init_json = InventoryStore::export_vault_json(&conn).unwrap();
+        {
+            let mut v = state.vault.lock().unwrap();
+            v.setup_vault("DeadlockTest99!", &init_json).unwrap();
+        }
+        *state.db.lock().unwrap() = Some(conn);
+
+        // 1. JSON import into unlocked state (exercises db lock release before flush_vault).
+        let json_path = base.join("import.json");
+        std::fs::write(
+            &json_path,
+            r#"{"firearms":[{"make":"Beretta","model":"92FS","serial":"BER-100","caliber":"9mm"}]}"#,
+        )
+        .unwrap();
+        let res_json = restore_backup_from_path_in_dir(&state, &app_data, &json_path).unwrap();
+        assert_eq!(res_json["success"], true);
+        assert_eq!(res_json["type"], "json");
+
+        // 2. CSV import into unlocked state.
+        let csv_path = base.join("import.csv");
+        std::fs::write(
+            &csv_path,
+            "Make,Model,Serial Number,Caliber\nSig Sauer,P226,SIG-226-99,9mm\n",
+        )
+        .unwrap();
+        let res_csv = restore_backup_from_path_in_dir(&state, &app_data, &csv_path).unwrap();
+        assert_eq!(res_csv["success"], true);
+        assert_eq!(res_csv["count"], 1);
+
+        // 3. SQLite import into unlocked state.
+        let sqlite_path = base.join("external.sqlite");
+        {
+            let ext = rusqlite::Connection::open(&sqlite_path).unwrap();
+            ext.execute(
+                "CREATE TABLE guns (manufacturer TEXT, model TEXT, serial TEXT, caliber TEXT)",
+                [],
+            )
+            .unwrap();
+            ext.execute(
+                "INSERT INTO guns VALUES ('Ruger', '10/22', 'RUG-1022', '.22 LR')",
+                [],
+            )
+            .unwrap();
+        }
+        let res_sql = restore_backup_from_path_in_dir(&state, &app_data, &sqlite_path).unwrap();
+        assert_eq!(res_sql["success"], true);
+        assert_eq!(res_sql["count"], 1);
+
+        // Confirm all 3 imported firearms flushed cleanly to the encrypted v4 vault on disk.
+        let mut verifier = VaultCrypto::new(vault_path);
+        let disk_json = verifier.unlock_vault("DeadlockTest99!").unwrap();
+        assert!(disk_json.contains("BER-100"));
+        assert!(disk_json.contains("SIG-226-99"));
+        assert!(disk_json.contains("RUG-1022"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

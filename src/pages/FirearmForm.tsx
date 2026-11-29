@@ -230,11 +230,6 @@ export const FirearmForm = () => {
       await saveStorageLocations(updatedLocations);
     }
 
-    // Remove sync queue item if opened from Sync Inbox
-    if (location.state?.syncItemId && window.api?.removeSyncItem) {
-      await window.api.removeSyncItem(location.state.syncItemId);
-    }
-
     if (id) {
       navigate(`/details/${id}`);
     } else {

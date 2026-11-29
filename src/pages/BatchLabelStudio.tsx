@@ -1109,7 +1109,7 @@ export const BatchLabelStudio: React.FC = () => {
                           {label.code}
                         </span>
                         <span style={{ fontSize: '7pt', color: '#94a3b8' }}>
-                          SCAN WITH COMPANION
+                          ARMORYVAULT TAG
                         </span>
                       </div>
                     </div>

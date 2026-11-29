@@ -1,6 +1,6 @@
 import { Crosshair, Edit3, Info, Trash2 } from 'lucide-react';
 import React, { memo, useMemo } from 'react';
-import type { Firearm, OpticZeroRecord } from '../../types';
+import type { Firearm, OpticZeroRecord } from '@/types';
 
 interface OpticRegistryTabProps {
   firearms: Firearm[];

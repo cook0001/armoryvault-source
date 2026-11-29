@@ -1,27 +1,22 @@
 name: Feature Request
-description: Propose an idea, new feature, or enhancement for ArmoryVault Desktop
+description: Propose an enhancement for ArmoryVault
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Have an idea to improve **ArmoryVault Desktop**? We love feedback from collectors, reloaders, competitive shooters, and firearm enthusiasts!
-
   - type: textarea
     id: problem
     attributes:
-      label: Problem Statement / Use Case
-      description: Is your feature request related to a specific workflow problem or need?
-      placeholder: "e.g. When performing ladder testing for precision handloads, I need to..."
+      label: Problem Statement
+      description: Describe the inventory, compliance, or maintenance workflow problem this solves.
+      placeholder: "e.g. When auditing my ATF Bound Book, I need to..."
     validations:
       required: true
 
   - type: textarea
     id: proposed_solution
     attributes:
-      label: Proposed Solution & UI Details
-      description: Describe what you would like to happen and how the interface or workflow should look.
+      label: Proposed Solution
+      description: Describe the expected behavior and UI details.
     validations:
       required: true
 
@@ -29,12 +24,12 @@ body:
     id: alternatives
     attributes:
       label: Alternatives Considered
-      description: Any alternative solutions or workarounds you have considered?
+      description: Any alternative approaches or workarounds considered.
 
   - type: checkboxes
     id: architecture_alignment
     attributes:
-      label: Architectural Alignment
+      label: Architecture Alignment
       options:
-        - label: This feature aligns with ArmoryVault's 100% Zero-Cloud, local-first privacy architecture (no remote third-party databases, no telemetry).
+        - label: This feature fits ArmoryVault's offline-first local vault architecture (no cloud database, no telemetry).
           required: true
