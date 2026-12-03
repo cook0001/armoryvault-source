@@ -22,7 +22,7 @@ import {
   Wrench,
   ZoomIn,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChassisIcon, ScopeIcon, StockIcon } from '../components/CustomIcons';
 import {
@@ -43,6 +43,7 @@ import { AccessoryModal } from '../components/modals/AccessoryModal';
 import { MountAccessoryModal } from '../components/modals/MountAccessoryModal';
 import { StorageBadge } from '../components/StorageBadge';
 import { useUndoToast } from '../components/UndoToast';
+import { useVaultData } from '../context/VaultDataContext';
 import {
   Accessory,
   Ammo,
@@ -64,31 +65,37 @@ import {
   removeItemFromAllStorage,
   saveStorageLocations,
 } from '../utils/StorageSync';
+import { maskValue, usePrivacyMode } from '../utils/themeEngine';
+
+const createDefaultLogForm = (): Partial<MaintenanceLog> => ({
+  date: new Date().toISOString().split('T')[0],
+  type: 'Range',
+  notes: '',
+  rounds_fired: '' as any,
+  ammo_used: '',
+  malfunctions: '' as any,
+  repaired_part: '',
+  part_manufacturer: '',
+  installed_part_details: '',
+  cost: '' as any,
+  image_path: '',
+});
 
 export const FirearmDetails = () => {
   const { showUndo } = useUndoToast();
+  const { refreshData } = useVaultData();
+  const privacyMode = usePrivacyMode();
   const { id } = useParams();
   const navigate = useNavigate();
   const [firearm, setFirearm] = useState<Firearm | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSelling, setIsSelling] = useState(false);
   const [isLogging, setIsLogging] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<string[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [isGeneratingBOS, setIsGeneratingBOS] = useState(false);
-  const [logForm, setLogForm] = useState<Partial<MaintenanceLog>>({
-    date: new Date().toISOString().split('T')[0],
-    type: 'Range',
-    notes: '',
-    rounds_fired: '' as any,
-    ammo_used: '',
-    malfunctions: '' as any,
-    repaired_part: '',
-    part_manufacturer: '',
-    installed_part_details: '',
-    cost: '' as any,
-    image_path: '',
-  });
+  const [logForm, setLogForm] = useState<Partial<MaintenanceLog>>(createDefaultLogForm);
   const [editingLogId, setEditingLogId] = useState<number | null>(null);
   const [inventoryAmmo, setInventoryAmmo] = useState<Ammo[]>([]);
   const [attachedAccessories, setAttachedAccessories] = useState<Accessory[]>([]);
@@ -127,11 +134,22 @@ export const FirearmDetails = () => {
   const [completingTask, setCompletingTask] = useState<any>(null);
 
   useEffect(() => {
+    setSelectedPhotoIndex(0);
     loadFirearm();
   }, [id]);
 
   const loadFirearm = async () => {
-    if (window.api && id) {
+    if (!id) {
+      setIsLoading(false);
+      setFirearm(null);
+      return;
+    }
+    if (!window.api) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
       const [all, ammo, allAcc, showSetup, presets, locs] = await Promise.all([
         window.api.getFirearms(),
         window.api.getAmmo ? window.api.getAmmo() : Promise.resolve([]),
@@ -163,6 +181,8 @@ export const FirearmDetails = () => {
       setShowTotalSetupValue(!!showSetup);
       setCustomPresets(presets || []);
       setStorageLocations(locs || []);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -174,11 +194,13 @@ export const FirearmDetails = () => {
       await saveStorageLocations(updatedLocs);
     }
     await window.api.deleteFirearm(Number(id));
+    await refreshData(true);
     navigate('/');
     showUndo(`Deleted "${targetFirearm.make} ${targetFirearm.model}"`, async () => {
       if (window.api?.addFirearm) {
         const { id: _oldId, ...rest } = targetFirearm;
         const newId = await window.api.addFirearm(rest as Firearm);
+        await refreshData(true);
         if (newId) {
           navigate(`/firearms/${newId}`);
         }
@@ -198,6 +220,7 @@ export const FirearmDetails = () => {
       const updatedAcc = { ...acc, mounts: updatedMounts };
       await window.api.updateAccessory(acc.id!, updatedAcc);
       await loadFirearm();
+      await refreshData(true);
     }
   };
 
@@ -212,6 +235,7 @@ export const FirearmDetails = () => {
       await window.api.updateFirearm(firearm.id!, updated);
       setFirearm(updated);
       setIsSelling(false);
+      await refreshData(true);
     }
   };
 
@@ -229,6 +253,7 @@ export const FirearmDetails = () => {
         sold_price: firearm.sold_price || 0,
         sale_notes: firearm.sale_notes || '',
         sold_to_name: firearm.sold_to_name || '',
+        seller_name: firearm.seller_name || '',
         condition: firearm.condition || '',
         image_path: firearm.image_path || firearm.photos?.[0] || '',
       });
@@ -237,7 +262,8 @@ export const FirearmDetails = () => {
       }
     } catch (err: any) {
       console.error('Failed to generate Bill of Sale:', err);
-      alert('Error generating Bill of Sale: ' + err.message);
+      const errMsg = typeof err === 'string' ? err : err?.message || String(err);
+      alert('Error generating Bill of Sale: ' + errMsg);
     } finally {
       setIsGeneratingBOS(false);
     }
@@ -269,11 +295,13 @@ export const FirearmDetails = () => {
     const updated = { ...firearm, logs: updatedLogs };
     await window.api.updateFirearm(firearm.id!, updated);
     setFirearm(updated);
+    await refreshData(true);
     showUndo(`Deleted ${targetLog.type} log entry`, async () => {
       if (window.api?.updateFirearm && firearm.id) {
         const restored = { ...firearm, logs: [...(updated.logs || []), targetLog] };
         await window.api.updateFirearm(firearm.id, restored);
         setFirearm(restored);
+        await refreshData(true);
       }
     });
   };
@@ -290,6 +318,7 @@ export const FirearmDetails = () => {
         const updated = { ...firearm, documents: updatedDocs };
         await window.api.updateFirearm(firearm.id!, updated);
         setFirearm(updated);
+        await refreshData(true);
       }
     } catch (err) {
       console.error('Failed to attach document', err);
@@ -304,6 +333,7 @@ export const FirearmDetails = () => {
     const updated = { ...firearm, maintenance_schedules: updatedSchedules };
     await window.api.updateFirearm(firearm.id!, updated);
     setFirearm(updated);
+    await refreshData(true);
     showUndo(`Deleted "${targetSchedule.task_name}" task`, async () => {
       if (window.api?.updateFirearm && firearm.id) {
         const restored = {
@@ -312,6 +342,7 @@ export const FirearmDetails = () => {
         };
         await window.api.updateFirearm(firearm.id, restored);
         setFirearm(restored);
+        await refreshData(true);
       }
     });
   };
@@ -368,6 +399,7 @@ export const FirearmDetails = () => {
     const updated = { ...firearm, maintenance_schedules: updatedSchedules };
     await window.api.updateFirearm(firearm.id!, updated);
     setFirearm(updated);
+    await refreshData(true);
     setIsPresetModalOpen(false);
   };
 
@@ -438,10 +470,24 @@ export const FirearmDetails = () => {
     const updated = { ...firearm, logs: updatedLogs, maintenance_schedules: updatedSchedules };
     await window.api.updateFirearm(firearm.id!, updated);
     setFirearm(updated);
+    await refreshData(true);
     alert('Cleaning logged successfully! Dirty round count reset.');
   };
 
-  if (!firearm) return <div className="loading">Loading...</div>;
+  if (isLoading) return <div className="loading">Loading...</div>;
+  if (!firearm) {
+    return (
+      <div className="details-page" style={{ padding: '2rem', textAlign: 'center' }}>
+        <h2>Firearm Not Found</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+          This firearm record could not be found in your vault.
+        </p>
+        <button className="btn-secondary" onClick={() => navigate('/')}>
+          Return to Dashboard
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -498,13 +544,17 @@ export const FirearmDetails = () => {
                 >
                   Total Setup Value:{' '}
                   <strong style={{ color: 'var(--success)' }}>
-                    {formatCurrency(
-                      parseCurrency(firearm.purchase_price) +
-                        attachedAccessories.reduce((sum, a) => {
-                          const allocatedQty =
-                            a.mounts?.find((m) => m.firearmId === Number(id))?.quantity || 1;
-                          return sum + parseCurrency(a.value) * allocatedQty;
-                        }, 0)
+                    {maskValue(
+                      formatCurrency(
+                        parseCurrency(firearm.purchase_price) +
+                          attachedAccessories.reduce((sum, a) => {
+                            const allocatedQty =
+                              a.mounts?.find((m) => m.firearmId === Number(id))?.quantity || 1;
+                            return sum + parseCurrency(a.value) * allocatedQty;
+                          }, 0)
+                      ),
+                      'currency',
+                      privacyMode
                     )}
                   </strong>
                 </div>
@@ -558,11 +608,14 @@ export const FirearmDetails = () => {
                     width: 300,
                     margin: 1,
                   });
-                  await window.api.printQRLabel({
+                  const printed = await window.api.printQRLabel({
                     itemName: `${firearm.make} ${firearm.model}`,
                     itemDetails: `Caliber: ${firearm.caliber || 'N/A'}\nS/N: ${firearm.serial_number || 'N/A'}`,
                     qrDataUrl,
                   });
+                  if (printed === false) {
+                    alert('Print popup was blocked by your browser/webview. Please allow popups to print QR labels.');
+                  }
                 } catch (err) {
                   console.error('Failed to print QR label', err);
                   alert('Failed to print QR label.');
@@ -820,7 +873,11 @@ export const FirearmDetails = () => {
               </div>
               <div className="info-item">
                 <span>Serial</span>
-                <p>{firearm.serial_number || '-'}</p>
+                <p>
+                  {firearm.serial_number
+                    ? maskValue(firearm.serial_number, 'serial', privacyMode)
+                    : '-'}
+                </p>
               </div>
               <div className="info-item">
                 <span>Action</span>
@@ -845,11 +902,19 @@ export const FirearmDetails = () => {
             </div>
             <div className="info-item">
               <span>Price</span>
-              <p>{firearm.purchase_price != null ? formatCurrency(firearm.purchase_price) : '-'}</p>
+              <p>
+                {firearm.purchase_price != null
+                  ? maskValue(formatCurrency(firearm.purchase_price), 'currency', privacyMode)
+                  : '-'}
+              </p>
             </div>
             <div className="info-item">
               <span>From</span>
-              <p>{firearm.purchased_from || '-'}</p>
+              <p>
+                {firearm.purchased_from
+                  ? maskValue(firearm.purchased_from, 'text', privacyMode)
+                  : '-'}
+              </p>
             </div>
             <div className="info-item">
               <span>Condition</span>
@@ -914,18 +979,17 @@ export const FirearmDetails = () => {
                   <p>{firearm.stamp_approved_date}</p>
                 </div>
               )}
-              {firearm.stamp_status === 'Pending' && firearm.stamp_submitted_date && (
-                <div className="info-item">
-                  <span>Wait Time</span>
-                  <p>
-                    {Math.floor(
-                      (new Date().getTime() - new Date(firearm.stamp_submitted_date).getTime()) /
-                        (1000 * 3600 * 24)
-                    )}{' '}
-                    days
-                  </p>
-                </div>
-              )}
+              {firearm.stamp_status === 'Pending' && firearm.stamp_submitted_date && (() => {
+                const subMs = new Date(firearm.stamp_submitted_date).getTime();
+                if (Number.isNaN(subMs)) return null;
+                const waitDays = Math.max(0, Math.floor((Date.now() - subMs) / (1000 * 3600 * 24)));
+                return (
+                  <div className="info-item">
+                    <span>Wait Time</span>
+                    <p>{waitDays} days</p>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -958,6 +1022,8 @@ export const FirearmDetails = () => {
                       };
                       await window.api.updateFirearm(firearm.id!, updated);
                       setFirearm(updated);
+                      await refreshData(true);
+                      await refreshData(true);
                     }
                   }}
                 >
@@ -978,7 +1044,11 @@ export const FirearmDetails = () => {
               <div className="info-grid">
                 <div className="info-item">
                   <span>Sold To</span>
-                  <p>{firearm.sold_to_name}</p>
+                  <p>
+                    {firearm.sold_to_name
+                      ? maskValue(firearm.sold_to_name, 'text', privacyMode)
+                      : '-'}
+                  </p>
                 </div>
                 <div className="info-item">
                   <span>Sale Date</span>
@@ -986,7 +1056,7 @@ export const FirearmDetails = () => {
                 </div>
                 <div className="info-item">
                   <span>Sale Price</span>
-                  <p>{formatCurrency(firearm.sold_price)}</p>
+                  <p>{maskValue(formatCurrency(firearm.sold_price), 'currency', privacyMode)}</p>
                 </div>
               </div>
               <div className="info-item full">
@@ -1205,7 +1275,11 @@ export const FirearmDetails = () => {
                             marginTop: '0.15rem',
                           }}
                         >
-                          {formatCurrency(parseCurrency(acc.value) * allocatedQty)}
+                          {maskValue(
+                            formatCurrency(parseCurrency(acc.value) * allocatedQty),
+                            'currency',
+                            privacyMode
+                          )}
                           {allocatedQty > 1 && (
                             <span
                               style={{
@@ -1215,7 +1289,7 @@ export const FirearmDetails = () => {
                               }}
                             >
                               {' '}
-                              ({formatCurrency(acc.value)} ea)
+                              ({maskValue(formatCurrency(acc.value), 'currency', privacyMode)} ea)
                             </span>
                           )}
                         </div>
@@ -1752,13 +1826,15 @@ export const FirearmDetails = () => {
                 let daysSinceLast: number | null = null;
                 let pctDays: number | null = null;
                 if (schedule.interval_days && schedule.last_performed_date) {
-                  const lastDate = new Date(schedule.last_performed_date).getTime();
-                  const diffMs = Math.max(0, Date.now() - lastDate);
-                  daysSinceLast = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-                  pctDays = Math.min(
-                    100,
-                    Math.round((daysSinceLast / schedule.interval_days) * 100)
-                  );
+                  const lastTime = new Date(schedule.last_performed_date).getTime();
+                  if (!Number.isNaN(lastTime)) {
+                    const diffMs = Math.max(0, Date.now() - lastTime);
+                    daysSinceLast = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+                    pctDays = Math.min(
+                      100,
+                      Math.round((daysSinceLast / schedule.interval_days) * 100)
+                    );
+                  }
                 }
 
                 const isDueByRounds = roundsSinceLast >= schedule.interval_rounds;
@@ -1826,9 +1902,9 @@ export const FirearmDetails = () => {
                             marginTop: '0.2rem',
                           }}
                         >
-                          Every {schedule.interval_rounds.toLocaleString()} rds
+                          Every {(schedule.interval_rounds ?? 0).toLocaleString()} rds
                           {schedule.interval_days ? ` or ${schedule.interval_days} days` : ''}{' '}
-                          &bull; Last: {schedule.last_performed_rounds.toLocaleString()} rds (
+                          &bull; Last: {(schedule.last_performed_rounds ?? 0).toLocaleString()} rds (
                           {schedule.last_performed_date || 'N/A'})
                         </div>
                       </div>
@@ -1882,7 +1958,7 @@ export const FirearmDetails = () => {
                             }}
                           >
                             {roundsSinceLast.toLocaleString()} /{' '}
-                            {schedule.interval_rounds.toLocaleString()} rds ({pctRounds}%)
+                            {(schedule.interval_rounds ?? 0).toLocaleString()} rds ({pctRounds}%)
                           </span>
                         </div>
                         <div
@@ -1989,7 +2065,13 @@ export const FirearmDetails = () => {
             }}
           >
             <h3 style={{ margin: 0, border: 'none', padding: 0 }}>Maintenance & Range Logs</h3>
-            <button className="btn-secondary" onClick={() => setIsLogging(true)}>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setLogForm(createDefaultLogForm());
+                setIsLogging(true);
+              }}
+            >
               <ClipboardList size={18} /> Add Log Entry
             </button>
           </div>
@@ -2006,7 +2088,9 @@ export const FirearmDetails = () => {
             >
               <strong>Total Lifetime Rounds Fired:</strong>{' '}
               <span style={{ color: 'var(--accent)', fontWeight: 700, marginLeft: '0.5rem' }}>
-                {firearm.logs?.reduce((acc, log) => acc + (Number(log.rounds_fired) || 0), 0) || 0}
+                {firearm.logs
+                  ?.filter((l) => l.type === 'Range')
+                  .reduce((acc, log) => acc + (Number(log.rounds_fired) || 0), 0) || 0}
               </span>
             </div>
             <div
@@ -2021,8 +2105,12 @@ export const FirearmDetails = () => {
             >
               <strong>Total Money Spent:</strong>{' '}
               <span style={{ color: 'var(--danger)', fontWeight: 700, marginLeft: '0.5rem' }}>
-                {formatCurrency(
-                  firearm.logs?.reduce((acc, log) => acc + parseCurrency(log.cost), 0) || 0
+                {maskValue(
+                  formatCurrency(
+                    firearm.logs?.reduce((acc, log) => acc + parseCurrency(log.cost), 0) || 0
+                  ),
+                  'currency',
+                  privacyMode
                 )}
               </span>
             </div>
@@ -2203,7 +2291,7 @@ export const FirearmDetails = () => {
                         }}
                       >
                         Cost:{' '}
-                        <span style={{ color: 'var(--warning)' }}>{formatCurrency(log.cost)}</span>
+                        <span style={{ color: 'var(--warning)' }}>{maskValue(formatCurrency(log.cost), 'currency', privacyMode)}</span>
                       </div>
                     )}
                   <div
@@ -2315,6 +2403,7 @@ export const FirearmDetails = () => {
                       const updated = { ...firearm, documents: updatedDocs };
                       await window.api.updateFirearm(firearm.id!, updated);
                       setFirearm(updated);
+                      await refreshData(true);
                     }
                   }}
                   style={{
@@ -2358,15 +2447,22 @@ export const FirearmDetails = () => {
         onClose={() => {
           setIsLogging(false);
           setEditingLogId(null);
+          setLogForm(createDefaultLogForm());
         }}
         firearm={firearm}
         inventoryAmmo={inventoryAmmo}
         editingLogId={editingLogId}
         initialLogForm={logForm}
-        onLogSaved={(updated) => {
+        onLogSaved={async (updated) => {
           setFirearm(updated);
           setIsLogging(false);
           setEditingLogId(null);
+          setLogForm(createDefaultLogForm());
+          if (window.api?.getAmmo) {
+            const freshAmmo = await window.api.getAmmo();
+            setInventoryAmmo(Array.isArray(freshAmmo) ? freshAmmo : []);
+          }
+          await refreshData(true);
         }}
       />
       <MaintenanceScheduleModal
@@ -2378,10 +2474,11 @@ export const FirearmDetails = () => {
         firearm={firearm}
         editingScheduleId={editingScheduleId}
         initialForm={scheduleForm}
-        onScheduleSaved={(updated) => {
+        onScheduleSaved={async (updated) => {
           setFirearm(updated);
           setIsScheduleModalOpen(false);
           setEditingScheduleId(null);
+          await refreshData(true);
         }}
       />
       <TaskCompletionModal
@@ -2394,6 +2491,7 @@ export const FirearmDetails = () => {
         task={completingTask}
         onCompleted={async () => {
           await loadFirearm();
+          await refreshData(true);
           setIsTaskCompletionModalOpen(false);
           setCompletingTask(null);
         }}
@@ -2425,7 +2523,10 @@ export const FirearmDetails = () => {
           setEditingAccessoryId(null);
           setAccessoryFormData({});
         }}
-        onSave={() => loadFirearm()}
+        onSave={async () => {
+          await loadFirearm();
+          await refreshData(true);
+        }}
         editingId={editingAccessoryId}
         initialData={accessoryFormData}
         firearms={allFirearms.length > 0 ? allFirearms : [firearm]}
@@ -2444,7 +2545,8 @@ export const FirearmDetails = () => {
         onDelete={async (accId) => {
           if (window.api && window.api.deleteAccessory) {
             await window.api.deleteAccessory(accId);
-            loadFirearm();
+            await loadFirearm();
+            await refreshData(true);
           }
         }}
       />
@@ -2462,7 +2564,10 @@ export const FirearmDetails = () => {
         targetFirearm={firearm}
         allAccessories={allAccessories}
         allFirearms={allFirearms.length > 0 ? allFirearms : [firearm]}
-        onMountChanged={() => loadFirearm()}
+        onMountChanged={async () => {
+          await loadFirearm();
+          await refreshData(true);
+        }}
         onOpenCreateNew={() => {
           setEditingAccessoryId(null);
           setAccessoryFormData({ mounts: [{ firearmId: Number(id), quantity: 1 }] });

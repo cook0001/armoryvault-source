@@ -15,12 +15,20 @@ import { parseBarcodeData } from '@/utils/BarcodeEngine';
 import { COMPREHENSIVE_BULLET_TYPES } from '@/utils/caliberHelpers';
 import { parseCurrencyOrNull } from '@/utils/currency';
 import { CALIBER_OPTIONS } from '@/utils/formOptions';
-import { calcCostPerGrain, formatPowderMultiUnit } from '@/utils/powderUnits';
+import {
+  calcCostPerGrain,
+  formatPowderMultiUnit,
+  normalizePowderUnit,
+  toGrains,
+  toOunces,
+  toPounds,
+} from '@/utils/powderUnits';
 import {
   assignItemToStorage,
   getItemStorageLocation,
   saveStorageLocations,
 } from '@/utils/StorageSync';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface ReloadingComponentModalProps {
   isOpen: boolean;
@@ -66,11 +74,39 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
   const navigate = useNavigate();
 
   const lookupUPC = async (upc: string) => {
-    if (!upc || !window.api || !window.api.lookupUPC) return;
+    const trimmed = upc.trim();
+    if (!trimmed || !window.api) return;
     setIsLookingUp(true);
     setLookupStatus(null);
     try {
-      const data = await window.api.lookupUPC(upc);
+      if (window.api.getSkus) {
+        const skus = await window.api.getSkus();
+        const cleanUpc = trimmed.toUpperCase();
+        if (skus && skus[cleanUpc] && skus[cleanUpc].category === 'component') {
+          const skuData = skus[cleanUpc];
+          setFormData((prev) => ({
+            ...prev,
+            type: (skuData.componentType as any) || prev.type,
+            manufacturer: skuData.manufacturer || prev.manufacturer,
+            name: skuData.name || skuData.model || prev.name,
+            caliber: skuData.caliber || prev.caliber,
+            grain: skuData.grain !== undefined ? skuData.grain : prev.grain,
+            bulletType: skuData.bulletType || prev.bulletType,
+            primerType: skuData.primerType || prev.primerType,
+            weightUnit: skuData.weightUnit || prev.weightUnit,
+            notes: skuData.notes || prev.notes,
+            upc_code: cleanUpc,
+          }));
+          setLookupStatus({
+            message: `Custom SKU "${cleanUpc}" matched and loaded!`,
+            type: 'success',
+          });
+          return;
+        }
+      }
+
+      if (!window.api.lookupUPC) return;
+      const data = await window.api.lookupUPC(trimmed);
       if (data && data.items && data.items.length > 0) {
         const item = data.items[0];
         const parsed = parseBarcodeData(item);
@@ -130,25 +166,32 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
   };
 
   useEffect(() => {
+    if (!isOpen) return;
+
     if (window.api && window.api.getStorageLocations) {
       window.api.getStorageLocations().then((locs) => {
         setLocations(locs || []);
         if (editingId) {
           const matched = getItemStorageLocation('component', editingId, locs || []);
-          if (matched) setStorageLocationId(matched.id || null);
+          setStorageLocationId(matched?.id ?? null);
+        } else {
+          setStorageLocationId(null);
         }
       });
     }
 
-    if (isOpen) {
-      setLookupStatus(null);
-      if (initialData) {
-        setFormData({ ...defaultFormData, ...initialData });
-      } else {
-        setFormData(defaultFormData);
-      }
+    setLookupStatus(null);
+    if (!editingId) {
+      setStorageLocationId(null);
+    }
+    if (initialData) {
+      setFormData({ ...defaultFormData, ...initialData });
+    } else {
+      setFormData(defaultFormData);
     }
   }, [isOpen, initialData, editingId]);
+
+  useEscapeKey(isOpen, onClose);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,7 +222,25 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
           )
         ) {
           const mergedData = { ...duplicate };
-          mergedData.quantity = (duplicate.quantity || 0) + (newComp.quantity || 0);
+          if (newComp.type === 'Powder') {
+            const dupUnit = normalizePowderUnit(duplicate.weightUnit);
+            const newUnit = normalizePowderUnit(newComp.weightUnit);
+            if (dupUnit === newUnit) {
+              mergedData.quantity = Number(((duplicate.quantity || 0) + (newComp.quantity || 0)).toFixed(4));
+            } else {
+              const addedGrains = toGrains(newComp.quantity || 0, newUnit);
+              const converted =
+                dupUnit === 'lbs'
+                  ? toPounds(addedGrains, 'grains')
+                  : dupUnit === 'oz'
+                    ? toOunces(addedGrains, 'grains')
+                    : addedGrains;
+              mergedData.quantity = Number(((duplicate.quantity || 0) + converted).toFixed(4));
+            }
+            mergedData.weightUnit = dupUnit;
+          } else {
+            mergedData.quantity = (duplicate.quantity || 0) + (newComp.quantity || 0);
+          }
           if (!mergedData.upc_code && newComp.upc_code) {
             mergedData.upc_code = newComp.upc_code;
           }
@@ -275,7 +336,6 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
                     lookupUPC(formData.upc_code || '');
                   }
                 }}
-                onBlur={(e) => lookupUPC(e.target.value)}
               />
               <button
                 type="button"
@@ -472,11 +532,12 @@ export const ReloadingComponentModal: React.FC<ReloadingComponentModalProps> = (
                   onChange={(e) => setFormData((prev) => ({ ...prev, prepStage: e.target.value as any }))}
                   options={[
                     'Fired / Dirty',
-                    'Cleaned & Tumbled',
-                    'Deprimed & Cleaned',
-                    'Fully Sized & Trimmed',
-                    'Primed & Ready to Charge',
-                    'Ready to Load (Match Prep)',
+                    'Cleaned',
+                    'Deprimed',
+                    'Sized',
+                    'Trimmed',
+                    'Primed',
+                    'Ready to Load',
                   ]}
                 />
               </div>

@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import React, { memo } from 'react';
+import { maskValue, usePrivacyMode } from '@/utils/themeEngine';
 import type { ServiceTaskEntry } from './types';
 
 interface ServiceBoardTabProps {
@@ -38,6 +39,7 @@ export const ServiceBoardTab: React.FC<ServiceBoardTabProps> = memo(
     onOpenQuickService,
     onNavigateDetails,
   }) => {
+    const privacyMode = usePrivacyMode();
     return (
       <div>
         {/* Sub-toolbar: Search & Filter Chips */}
@@ -238,7 +240,8 @@ export const ServiceBoardTab: React.FC<ServiceBoardTabProps> = memo(
                             color: 'var(--text-secondary)',
                           }}
                         >
-                          {entry.firearm.caliber} • SN: {entry.firearm.serial_number || 'N/A'}
+                          {entry.firearm.caliber} • SN:{' '}
+                          {maskValue(entry.firearm.serial_number || 'N/A', 'serial', privacyMode)}
                         </div>
                       </div>
 

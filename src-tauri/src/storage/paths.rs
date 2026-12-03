@@ -136,6 +136,47 @@ impl AppPaths {
         Self::is_path_within(candidate, &Self::get_photos_dir())
             || Self::is_path_within(candidate, &Self::get_documents_dir())
     }
+
+    /// Normalizes a raw local path or `local-file://` / `http://local-file.localhost` / `file://` URI
+    /// into a filesystem `PathBuf`, stripping query strings, fragments, and percent-encoding.
+    pub fn normalize_media_path(raw: &str) -> PathBuf {
+        let trimmed = raw.trim();
+        let no_frag = trimmed.split('#').next().unwrap_or(trimmed);
+        let no_query = no_frag.split('?').next().unwrap_or(no_frag);
+
+        let mut cleaned = no_query;
+        loop {
+            if let Some(rest) = cleaned.strip_prefix("http://local-file.localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("https://local-file.localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("local-file://localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("local-file://") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("file://localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("file://") {
+                cleaned = rest;
+            } else {
+                break;
+            }
+        }
+
+        let decoded = percent_encoding::percent_decode_str(cleaned)
+            .decode_utf8_lossy()
+            .to_string();
+
+        #[cfg(target_os = "windows")]
+        {
+            let win_trimmed = decoded.trim_start_matches('/');
+            if win_trimmed.len() >= 2 && win_trimmed.as_bytes()[1] == b':' {
+                return PathBuf::from(win_trimmed);
+            }
+        }
+
+        PathBuf::from(decoded)
+    }
 }
 
 #[cfg(test)]

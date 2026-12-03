@@ -38,6 +38,8 @@ export const Accessories: React.FC = () => {
     accessories: vaultAccessories,
     firearms: vaultFirearms,
     storageLocations: vaultLocations,
+    isLoaded: vaultLoaded,
+    refreshData,
   } = useVaultData();
 
   const [accessories, setAccessories] = useState<Accessory[]>(() => vaultAccessories || []);
@@ -45,10 +47,11 @@ export const Accessories: React.FC = () => {
   const [locations, setLocations] = useState<StorageLocation[]>(() => vaultLocations || []);
 
   useEffect(() => {
-    if (vaultAccessories && vaultAccessories.length > 0) setAccessories(vaultAccessories);
-    if (vaultFirearms && vaultFirearms.length > 0) setFirearms(vaultFirearms);
-    if (vaultLocations && vaultLocations.length > 0) setLocations(vaultLocations);
-  }, [vaultAccessories, vaultFirearms, vaultLocations]);
+    if (!vaultLoaded) return;
+    setAccessories(vaultAccessories || []);
+    setFirearms(vaultFirearms || []);
+    setLocations(vaultLocations || []);
+  }, [vaultLoaded, vaultAccessories, vaultFirearms, vaultLocations]);
 
   const [selectedLocationId, setSelectedLocationId] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -72,6 +75,7 @@ export const Accessories: React.FC = () => {
   );
 
   const [formData, setFormData] = useState<Partial<Accessory>>({});
+  const [modalInitialUpc, setModalInitialUpc] = useState<string | undefined>(undefined);
   const [visibleCount, setVisibleCount] = useState(36);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -117,11 +121,12 @@ export const Accessories: React.FC = () => {
         formDataToSet.upc_code = location.state.upc;
       }
       setFormData(formDataToSet);
+      setModalInitialUpc(location.state.upc || undefined);
       setEditingId(null);
       setIsModalOpen(true);
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location.state]);
+  }, [location.state, location.key, location.pathname, navigate]);
 
   const storageIndex = useMemo(() => buildStorageIndex(locations), [locations]);
   const firearmsMap = useMemo(() => new Map(firearms.map((f) => [f.id!, f])), [firearms]);
@@ -146,6 +151,7 @@ export const Accessories: React.FC = () => {
 
   const handleEdit = (acc: Accessory) => {
     setFormData(acc);
+    setModalInitialUpc(undefined);
     setEditingId(acc.id || null);
     setIsModalOpen(true);
   };
@@ -163,12 +169,14 @@ export const Accessories: React.FC = () => {
       if (selectedAccessoryForDetail?.id === id) {
         setSelectedAccessoryForDetail(null);
       }
-      loadData();
+      await loadData();
+      await refreshData(true);
       showUndo(`Deleted "${targetAcc.manufacturer} ${targetAcc.model}"`, async () => {
         if (window.api?.addAccessory) {
           const { id: _oldId, ...rest } = targetAcc;
           await window.api.addAccessory(rest as Accessory);
-          loadData();
+          await loadData();
+          await refreshData(true);
         }
       });
     }
@@ -176,6 +184,7 @@ export const Accessories: React.FC = () => {
 
   const openNewModal = () => {
     setFormData({});
+    setModalInitialUpc(undefined);
     setEditingId(null);
     setIsModalOpen(true);
   };
@@ -289,9 +298,9 @@ export const Accessories: React.FC = () => {
       // Text search
       if (term) {
         const matchesSearch =
-          a.manufacturer.toLowerCase().includes(term) ||
-          a.model.toLowerCase().includes(term) ||
-          a.type.toLowerCase().includes(term) ||
+          (a.manufacturer || '').toLowerCase().includes(term) ||
+          (a.model || '').toLowerCase().includes(term) ||
+          (a.type || '').toLowerCase().includes(term) ||
           (a.stockType && a.stockType.toLowerCase().includes(term)) ||
           (a.actionInlet && a.actionInlet.toLowerCase().includes(term)) ||
           (a.bufferTubeType && a.bufferTubeType.toLowerCase().includes(term)) ||
@@ -315,7 +324,10 @@ export const Accessories: React.FC = () => {
     });
   }, [accessories, search, selectedLocationId, storageIndex, activeTab]);
 
+  const hasMore = visibleCount < filteredAccessories.length;
+
   useEffect(() => {
+    if (!hasMore) return;
     if (typeof IntersectionObserver === 'undefined') {
       setVisibleCount(filteredAccessories.length);
       return;
@@ -334,7 +346,7 @@ export const Accessories: React.FC = () => {
     }
 
     return () => observer.disconnect();
-  }, [filteredAccessories.length]);
+  }, [filteredAccessories.length, hasMore]);
 
   return (
     <div className="page-container fade-in">
@@ -619,11 +631,17 @@ export const Accessories: React.FC = () => {
       {/* Edit / Create Modal */}
       <AccessoryModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={loadData}
+        onClose={() => {
+          setIsModalOpen(false);
+          setModalInitialUpc(undefined);
+        }}
+        onSave={async () => {
+          await loadData();
+          await refreshData(true);
+        }}
         editingId={editingId}
         initialData={formData}
-        initialUpc={location.state?.upc}
+        initialUpc={modalInitialUpc}
         firearms={firearms}
       />
 

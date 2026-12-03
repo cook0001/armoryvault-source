@@ -21,14 +21,13 @@ import {
   SuppressorIcon,
   TacticalSlingIcon,
 } from '@/components/CustomIcons';
-import { Accessory, Firearm } from '@/types';
+import { Accessory } from '@/types';
 import { formatCurrency } from '@/utils/currency';
 import { getLocalImageUrl } from '@/utils/imageUrl';
 
 export interface MountAccessoryItemProps {
   acc: Accessory;
   firearmId: number | null;
-  targetFirearm: Firearm;
   mountedFirearms: string[];
   selectedQty: number;
   isItemBusy: boolean;
@@ -67,7 +66,6 @@ export const renderAccessoryIcon = (type: string) => {
 export const MountAccessoryItem: React.FC<MountAccessoryItemProps> = ({
   acc,
   firearmId,
-  targetFirearm,
   mountedFirearms,
   selectedQty,
   isItemBusy,
@@ -77,10 +75,15 @@ export const MountAccessoryItem: React.FC<MountAccessoryItemProps> = ({
 }) => {
   const isMountedHere = acc.mounts?.some((m) => m.firearmId === firearmId);
   const currentMountHere = acc.mounts?.find((m) => m.firearmId === firearmId);
-  const isMountedElsewhere = !isMountedHere && mountedFirearms.length > 0;
 
   const totalQty = acc.quantity || 1;
   const currentlyMountedHereQty = currentMountHere?.quantity || 1;
+  const mountedElsewhereQty = (acc.mounts || [])
+    .filter((m) => m.firearmId !== firearmId)
+    .reduce((sum, m) => sum + (m.quantity || 1), 0);
+  const remainingUnmountedQty = Math.max(0, totalQty - mountedElsewhereQty);
+  const isMountedElsewhere = !isMountedHere && remainingUnmountedQty === 0 && mountedFirearms.length > 0;
+  const maxSelectableQty = isMountedElsewhere ? totalQty : Math.max(1, remainingUnmountedQty);
 
   return (
     <div className={`mount-item-card ${isMountedHere ? 'mounted' : ''}`}>
@@ -176,16 +179,18 @@ export const MountAccessoryItem: React.FC<MountAccessoryItemProps> = ({
             <input
               type="number"
               min="1"
-              max={totalQty}
-              value={selectedQty}
+              max={maxSelectableQty}
+              value={Math.min(selectedQty, maxSelectableQty)}
               onChange={(e) => {
-                const val = Math.max(1, Math.min(totalQty, parseInt(e.target.value) || 1));
+                const val = Math.max(1, Math.min(maxSelectableQty, parseInt(e.target.value, 10) || 1));
                 onQuantityChange(val);
               }}
               className="form-input mount-qty-input"
               disabled={isItemBusy}
             />
-            <span className="text-xs text-slate-400">/ {totalQty}</span>
+            <span className="text-xs text-slate-400">
+              / {isMountedElsewhere ? totalQty : remainingUnmountedQty}
+            </span>
           </div>
         )}
 

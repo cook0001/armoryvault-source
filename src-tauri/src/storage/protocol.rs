@@ -36,7 +36,15 @@ impl LocalFileProtocol {
         let path_part = uri_str.split('?').next().unwrap_or(&uri_str);
         let mut cleaned = path_part;
         loop {
-            if let Some(rest) = cleaned.strip_prefix("local-file:") {
+            if let Some(rest) = cleaned.strip_prefix("http://local-file.localhost/") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("http://local-file.localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("https://local-file.localhost/") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("https://local-file.localhost") {
+                cleaned = rest;
+            } else if let Some(rest) = cleaned.strip_prefix("local-file:") {
                 cleaned = rest;
             } else if let Some(rest) = cleaned.strip_prefix("file:") {
                 cleaned = rest;

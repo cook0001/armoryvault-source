@@ -5,6 +5,7 @@ import { AutocompleteInput } from '@/components/AutocompleteInput';
 import { AccessoriesNavIcon, CartridgesIcon, GunpowderIcon } from '@/components/CustomIcons';
 import { CustomSkuDatabase, CustomSkuItem } from '@/types';
 import { formatCurrency, parseCurrency } from '@/utils/currency';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface SkuManagerModalProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
       window.api.getSkus().then((skus) => setSkuDatabase(skus || {}));
     }
   }, [isOpen]);
+
+  useEscapeKey(isOpen, onClose);
 
   const handleExportCatalog = async () => {
     try {
@@ -77,22 +80,34 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
     const key = newSku.trim().toUpperCase();
 
     const finalData: CustomSkuItem = { ...newSkuData, category: skuCategory };
+    const trimmedPrice = newSkuBoxPrice.trim();
     if (skuCategory === 'ammo') {
-      if (newSkuBoxPrice && finalData.count) {
-        const price = parseCurrency(newSkuBoxPrice);
+      if (!trimmedPrice) {
+        delete finalData.boxPrice;
+        delete finalData.costPerRound;
+      } else {
+        const price = parseCurrency(trimmedPrice);
         if (price > 0) {
-          finalData.costPerRound = Number((price / finalData.count).toFixed(3));
           finalData.boxPrice = price;
+          if (finalData.count && finalData.count > 0) {
+            finalData.costPerRound = Number((price / finalData.count).toFixed(3));
+          } else {
+            delete finalData.costPerRound;
+          }
         }
       }
     } else if (skuCategory === 'accessory') {
-      if (newSkuBoxPrice) {
-        const val = parseCurrency(newSkuBoxPrice);
+      if (!trimmedPrice) {
+        delete finalData.value;
+      } else {
+        const val = parseCurrency(trimmedPrice);
         if (val > 0) finalData.value = val;
       }
     } else if (skuCategory === 'component') {
-      if (newSkuBoxPrice) {
-        const cost = parseCurrency(newSkuBoxPrice);
+      if (!trimmedPrice) {
+        delete finalData.cost;
+      } else {
+        const cost = parseCurrency(trimmedPrice);
         if (cost > 0) finalData.cost = cost;
       }
     }
@@ -551,7 +566,7 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
                     step="0.01"
                     className="form-input"
                     placeholder="e.g. 59.95"
-                    value={newSkuBoxPrice || (newSkuData.value ? String(newSkuData.value) : '')}
+                    value={newSkuBoxPrice}
                     onChange={(e) => setNewSkuBoxPrice(e.target.value)}
                   />
                 </div>
@@ -679,7 +694,7 @@ export const SkuManagerModal: React.FC<SkuManagerModalProps> = React.memo(({ isO
                     step="0.01"
                     className="form-input"
                     placeholder="e.g. 45.00"
-                    value={newSkuBoxPrice || (newSkuData.cost ? String(newSkuData.cost) : '')}
+                    value={newSkuBoxPrice}
                     onChange={(e) => setNewSkuBoxPrice(e.target.value)}
                   />
                 </div>

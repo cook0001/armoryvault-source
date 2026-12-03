@@ -146,6 +146,11 @@ export const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
         handleSelect(filteredOptions[highlightedIndex].value);
       }
     } else if (e.key === 'Escape') {
+      if (isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation?.();
+      }
       setIsOpen(false);
       setHighlightedIndex(-1);
     }
@@ -252,7 +257,7 @@ export const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
             zIndex: 999,
             maxHeight: `${maxDropdownHeight}px`,
             overflowY: 'auto',
-            background: 'var(--bg-elevated, var(--card-bg))',
+            background: 'var(--bg-surface-elevated, var(--card-bg))',
             border: '1px solid var(--border-light)',
             borderRadius: '8px',
             boxShadow: '0 8px 20px rgba(0, 0, 0, 0.25)',
@@ -284,15 +289,11 @@ export const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '0.5rem',
-                  color: isSelected
-                    ? '#38bdf8'
-                    : isHighlighted
-                      ? '#ffffff'
-                      : 'var(--text-primary, #e2e8f0)',
+                  color: isSelected ? 'var(--accent)' : 'var(--text-primary)',
                   background: isHighlighted
-                    ? 'rgba(56, 189, 248, 0.18)'
+                    ? 'var(--accent-badge-bg)'
                     : isSelected
-                      ? 'rgba(56, 189, 248, 0.08)'
+                      ? 'var(--accent-badge-bg)'
                       : 'transparent',
                   transition: 'background 0.1s ease, color 0.1s ease',
                 }}
@@ -300,12 +301,12 @@ export const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span style={{ fontWeight: isSelected ? 600 : 400 }}>{opt.label}</span>
                   {opt.sublabel && (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted, #94a3b8)' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted, var(--text-secondary))' }}>
                       {opt.sublabel}
                     </span>
                   )}
                 </div>
-                {isSelected && <Check size={14} color="#38bdf8" />}
+                {isSelected && <Check size={14} style={{ color: 'var(--accent)' }} />}
               </div>
             );
           })}

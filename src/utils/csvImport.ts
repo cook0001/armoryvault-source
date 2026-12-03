@@ -218,7 +218,8 @@ export const parseRawCsv = (csvText: string, customDelimiter?: string): ParsedCs
         i++;
       }
     } else {
-      if (char === '"') {
+      if (char === '"' && currentField.trim().length === 0) {
+        currentField = '';
         inQuotes = true;
         i++;
       } else if (char === delimiter) {
@@ -551,14 +552,11 @@ export const autoMapHeaders = (headers: string[], entityType: CsvEntityType): Co
       continue;
     }
 
-    // 1. Exact match with field key
+    // 1. Exact match with field key or synonyms list
     for (const [fieldKey, syns] of Object.entries(synonyms)) {
-      if (norm === fieldKey.toLowerCase()) {
-        matchedField = fieldKey;
-        break;
-      }
-      // 2. Exact match in synonyms list
-      if (syns.includes(norm)) {
+      const normalizedKey = normalizeHeader(fieldKey);
+      const normalizedSyns = syns.map(normalizeHeader);
+      if (norm === normalizedKey || normalizedSyns.includes(norm)) {
         matchedField = fieldKey;
         break;
       }
@@ -570,7 +568,7 @@ export const autoMapHeaders = (headers: string[], entityType: CsvEntityType): Co
       for (const [fieldKey, syns] of Object.entries(synonyms)) {
         if (assignedFields.has(fieldKey)) continue;
         const hasWordMatch = syns.some((syn) => {
-          const synTokens = syn.split(' ');
+          const synTokens = normalizeHeader(syn).split(' ');
           return normTokens.some((nt) => nt.length > 2 && synTokens.includes(nt));
         });
         if (hasWordMatch) {
@@ -613,10 +611,13 @@ export const standardizeDate = (dateStr: string): string => {
     return `${year}-${month}-${day}`;
   }
 
-  // Attempt JavaScript Date parsing
+  // Attempt JavaScript Date parsing (format in local time to prevent UTC day-shift)
   const parsed = new Date(clean);
   if (!isNaN(parsed.getTime())) {
-    return parsed.toISOString().split('T')[0];
+    const year = parsed.getFullYear();
+    const month = String(parsed.getMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 
   return clean;

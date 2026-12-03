@@ -203,12 +203,8 @@ export async function setupDesktopBridge(): Promise<void> {
     },
 
     // Media, Documents & Files (Encrypted at rest)
-    savePhoto: (sourcePath: string, filename: string) =>
-      invoke<string>('save_photo', { sourcePath, filename }),
     saveBase64Photo: (base64Data: string, filename: string) =>
       invoke<string>('save_base64_photo', { base64Data, filename }),
-    saveDocument: (sourcePath: string, filename: string) =>
-      invoke<string>('save_document', { sourcePath, filename }),
     saveBase64Document: (base64Data: string, filename: string) =>
       invoke<string>('save_base64_document', { base64Data, filename }),
     selectAndSavePhoto: () => invoke<string[] | null>('select_and_save_photo'),
@@ -259,7 +255,7 @@ export async function setupDesktopBridge(): Promise<void> {
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; color: #000; }
     .label-card { border: 1.5px solid #000; border-radius: 6px; padding: 16px; max-width: 320px; }
     .title { font-size: 15pt; font-weight: 700; margin-bottom: 6px; }
-    .details { font-size: 10pt; color: #333; margin-bottom: 12px; }
+    .details { font-size: 10pt; color: #333; margin-bottom: 12px; white-space: pre-line; }
     .qr-img { width: 180px; height: 180px; }
   </style>
 </head>
@@ -273,11 +269,20 @@ export async function setupDesktopBridge(): Promise<void> {
 </html>`;
       printWindow.document.write(html);
       printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
+      const triggerPrint = () => {
+        printWindow.focus();
+        printWindow.onafterprint = () => {
+          printWindow.close();
+        };
         printWindow.print();
-        printWindow.close();
-      }, 300);
+      };
+      const img = printWindow.document.querySelector('img');
+      if (img && !img.complete) {
+        img.onload = () => setTimeout(triggerPrint, 50);
+        img.onerror = () => setTimeout(triggerPrint, 50);
+      } else {
+        setTimeout(triggerPrint, 100);
+      }
       return true;
     },
   };

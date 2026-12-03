@@ -8,7 +8,7 @@ import {
   Tag,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 export type LabelPreset = 'avery_5160' | 'avery_5163' | 'thermal_62mm';
 
@@ -35,6 +35,8 @@ export const BatchLabelStudio: React.FC = () => {
 
   const [items, setItems] = useState<PrintableItem[]>([]);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
+  const hasInitializedSelection = useRef(false);
+  const failedQrPayloads = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     loadInventory();
@@ -78,7 +80,7 @@ export const BatchLabelStudio: React.FC = () => {
             title: loc.name || 'Storage Container',
             subtitle: loc.type ? loc.type.toUpperCase() : 'LOCATION',
             code: `AV-LOC-${loc.id}`,
-            extra: loc.room ? `Room: ${loc.room}` : 'Vault Storage',
+            extra: loc.notes ? loc.notes : 'Vault Storage',
             qrPayload: `armoryvault://storage/${loc.id}`,
           });
         });
@@ -146,12 +148,24 @@ export const BatchLabelStudio: React.FC = () => {
 
       setItems(printableList);
 
-      // Select first 5 items by default
-      const initialMap: Record<string, number> = {};
-      printableList.slice(0, 6).forEach((item) => {
-        initialMap[String(item.id)] = 1;
+      setSelectedItems((prev) => {
+        if (!hasInitializedSelection.current) {
+          hasInitializedSelection.current = true;
+          const initialMap: Record<string, number> = {};
+          printableList.slice(0, 6).forEach((item) => {
+            initialMap[String(item.id)] = 1;
+          });
+          return initialMap;
+        }
+        const validIds = new Set(printableList.map((item) => String(item.id)));
+        const preserved: Record<string, number> = {};
+        for (const [k, qty] of Object.entries(prev)) {
+          if (validIds.has(k) && qty > 0) {
+            preserved[k] = qty;
+          }
+        }
+        return preserved;
       });
-      setSelectedItems(initialMap);
     } catch (e) {
       console.error('Failed to load inventory for Label Studio:', e);
     }
@@ -229,7 +243,9 @@ export const BatchLabelStudio: React.FC = () => {
     if (!includeQr || labelsToRender.length === 0) return;
     let cancelled = false;
     const uniquePayloads = Array.from(new Set(labelsToRender.map((l) => l.qrPayload)));
-    const missing = uniquePayloads.filter((p) => !qrMap[p]);
+    const missing = uniquePayloads.filter(
+      (p) => !qrMap[p] && !failedQrPayloads.current.has(p)
+    );
     if (missing.length === 0) return;
 
     Promise.all(
@@ -242,17 +258,22 @@ export const BatchLabelStudio: React.FC = () => {
           });
           return [payload, url] as const;
         } catch {
+          failedQrPayloads.current.add(payload);
           return [payload, ''] as const;
         }
       })
     ).then((entries) => {
       if (cancelled) return;
       setQrMap((prev) => {
+        let added = false;
         const next = { ...prev };
         for (const [k, v] of entries) {
-          if (v) next[k] = v;
+          if (v && next[k] !== v) {
+            next[k] = v;
+            added = true;
+          }
         }
-        return next;
+        return added ? next : prev;
       });
     });
 
@@ -286,6 +307,7 @@ export const BatchLabelStudio: React.FC = () => {
           zoom: 0.58;
         }
         @media print {
+          ${preset !== 'thermal_62mm' ? '@page { size: letter; margin: 0; }' : ''}
           .label-sheet-preview-scale {
             zoom: 1 !important;
           }
@@ -528,7 +550,7 @@ export const BatchLabelStudio: React.FC = () => {
                           borderRadius: '4px',
                           background: isSelected ? 'var(--accent-badge-bg)' : 'var(--bg-subtle)',
                           color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
-                          border: `1px solid ${isSelected ? 'var(--accent-badge-border)' : 'var(--border-subtle)'}`,
+                          border: `1px solid ${isSelected ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                           whiteSpace: 'nowrap',
                         }}
                       >
@@ -796,7 +818,7 @@ export const BatchLabelStudio: React.FC = () => {
                       padding: '8px 10px',
                       borderRadius: '6px',
                       background: isSelected ? 'var(--accent-badge-bg)' : 'var(--bg-secondary)',
-                      border: `1px solid ${isSelected ? 'var(--accent-badge-border)' : 'var(--border-subtle)'}`,
+                      border: `1px solid ${isSelected ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -1196,7 +1218,7 @@ export const BatchLabelStudio: React.FC = () => {
                       boxSizing: 'border-box',
                       padding: '10px 12px',
                       background: 'white',
-                      border: '1px solid #cbd5e1',
+                      border: showGridBorder ? '1px dashed #94a3b8' : '1px solid #cbd5e1',
                       borderRadius: '4px',
                       fontFamily: 'Helvetica, Arial, sans-serif',
                       color: '#0f172a',
@@ -1240,6 +1262,11 @@ export const BatchLabelStudio: React.FC = () => {
                           }}
                         >
                           {label.code}
+                        </div>
+                      )}
+                      {includeDate && (
+                        <div style={{ fontSize: '6.5pt', color: '#64748b', marginTop: '2px' }}>
+                          {new Date().toLocaleDateString()}
                         </div>
                       )}
                     </div>

@@ -1,58 +1,92 @@
-import { Crosshair, Edit3, Info, Trash2 } from 'lucide-react';
+import { Crosshair, Edit3, Info, Search, Trash2 } from 'lucide-react';
 import React, { memo, useMemo } from 'react';
 import type { Firearm, OpticZeroRecord } from '@/types';
+import { maskValue, usePrivacyMode } from '@/utils/themeEngine';
 
 interface OpticRegistryTabProps {
   firearms: Firearm[];
   searchQuery: string;
+  setSearchQuery?: (val: string) => void;
   onOpenOpticModal: (firearm: Firearm, record?: OpticZeroRecord | null) => void;
   onDeleteOpticZero: (firearm: Firearm, recordId: string) => void;
 }
 
 export const OpticRegistryTab: React.FC<OpticRegistryTabProps> = memo(
-  ({ firearms, searchQuery, onOpenOpticModal, onDeleteOpticZero }) => {
+  ({ firearms, searchQuery, setSearchQuery, onOpenOpticModal, onDeleteOpticZero }) => {
+    const privacyMode = usePrivacyMode();
     const filteredFirearms = useMemo(() => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return firearms;
       return firearms.filter((f) => {
         const basicMatch =
-          f.make.toLowerCase().includes(q) ||
-          f.model.toLowerCase().includes(q) ||
-          f.serial_number?.toLowerCase().includes(q) ||
-          f.caliber?.toLowerCase().includes(q);
+          (f.make || '').toLowerCase().includes(q) ||
+          (f.model || '').toLowerCase().includes(q) ||
+          (f.serial_number || '').toLowerCase().includes(q) ||
+          (f.caliber || '').toLowerCase().includes(q);
         if (basicMatch) return true;
         return (f.optic_zero_records || []).some(
           (r) =>
-            r.opticName?.toLowerCase().includes(q) ||
-            r.zeroAmmo?.toLowerCase().includes(q) ||
-            r.notes?.toLowerCase().includes(q)
+            (r.opticName || '').toLowerCase().includes(q) ||
+            (r.zeroAmmo || '').toLowerCase().includes(q) ||
+            (r.notes || '').toLowerCase().includes(q)
         );
       });
     }, [firearms, searchQuery]);
 
-    if (filteredFirearms.length === 0) {
-      return (
-        <div
-          className="card"
-          style={{
-            padding: '3rem 1.5rem',
-            textAlign: 'center',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Crosshair size={32} style={{ margin: '0 auto 0.75rem', opacity: 0.5 }} />
-          <p style={{ margin: 0 }}>
-            {searchQuery
-              ? `No firearms found matching "${searchQuery}" in the optic torque & zero registry.`
-              : 'No firearms available in the armory.'}
-          </p>
-        </div>
-      );
-    }
-
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {filteredFirearms.map((firearm) => {
+        {setSearchQuery && (
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', maxWidth: '360px' }}>
+            <div style={{ position: 'relative', flex: 1 }}>
+              <Search
+                size={16}
+                style={{
+                  position: 'absolute',
+                  left: '0.75rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-secondary)',
+                }}
+              />
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Search firearms or optics..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{ paddingLeft: '2.2rem', width: '100%' }}
+              />
+            </div>
+            {searchQuery && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setSearchQuery('')}
+                style={{ padding: '0.45rem 0.75rem', fontSize: '0.82rem' }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+        {filteredFirearms.length === 0 ? (
+          <div
+            className="card"
+            style={{
+              padding: '3rem 1.5rem',
+              textAlign: 'center',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Crosshair size={32} style={{ margin: '0 auto 0.75rem', opacity: 0.5 }} />
+            <p style={{ margin: 0 }}>
+              {searchQuery
+                ? `No firearms found matching "${searchQuery}" in the optic torque & zero registry.`
+                : 'No firearms available in the armory.'}
+            </p>
+          </div>
+        ) : (
+          filteredFirearms.map((firearm) => {
           const records = firearm.optic_zero_records || [];
 
           return (
@@ -89,7 +123,8 @@ export const OpticRegistryTab: React.FC<OpticRegistryTabProps> = memo(
                       marginTop: '0.2rem',
                     }}
                   >
-                    {firearm.caliber} • SN: {firearm.serial_number || 'N/A'}
+                    {firearm.caliber} • SN:{' '}
+                    {maskValue(firearm.serial_number || 'N/A', 'serial', privacyMode)}
                   </div>
                 </div>
 
@@ -288,7 +323,7 @@ export const OpticRegistryTab: React.FC<OpticRegistryTabProps> = memo(
               )}
             </div>
           );
-        })}
+        }))}
       </div>
     );
   }

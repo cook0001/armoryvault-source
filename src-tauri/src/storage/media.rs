@@ -4,10 +4,27 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const ENCRYPTED_EXT: &str = "avenc";
+const PHOTO_ALLOWED_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp"];
+const DOCUMENT_ALLOWED_EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "txt"];
 
 pub struct MediaManager;
 
 impl MediaManager {
+    fn has_allowed_extension(path: &Path, allowed: &[&str]) -> bool {
+        let logical = Self::logical_path_for(path);
+        logical
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| {
+                let lower = ext.to_ascii_lowercase();
+                allowed.contains(&lower.as_str())
+            })
+    }
+
+    pub fn is_allowed_open_extension(path: &Path) -> bool {
+        Self::has_allowed_extension(path, DOCUMENT_ALLOWED_EXTENSIONS)
+    }
+
     /// Returns the encrypted sibling path (`<name>.avenc`) if not already suffixed.
     pub fn encrypted_path_for(path: &Path) -> PathBuf {
         let s = path.to_string_lossy();
@@ -53,6 +70,9 @@ impl MediaManager {
         filename: &str,
     ) -> Result<String, String> {
         let safe_name = AppPaths::sanitize_filename(filename)?;
+        if !Self::has_allowed_extension(Path::new(&safe_name), PHOTO_ALLOWED_EXTENSIONS) {
+            return Err("Unsupported or disallowed photo file extension".to_string());
+        }
         let logical_path = photos_dir.join(&safe_name);
         let enc_path = Self::encrypted_path_for(&logical_path);
 
@@ -109,6 +129,9 @@ impl MediaManager {
         filename: &str,
     ) -> Result<String, String> {
         let safe_name = AppPaths::sanitize_filename(filename)?;
+        if !Self::has_allowed_extension(Path::new(&safe_name), DOCUMENT_ALLOWED_EXTENSIONS) {
+            return Err("Unsupported or disallowed document file extension".to_string());
+        }
         let logical_path = docs_dir.join(&safe_name);
         let enc_path = Self::encrypted_path_for(&logical_path);
         Self::write_encrypted_file(vault, &enc_path, plaintext)?;
@@ -371,6 +394,33 @@ mod tests {
             &docs_dir
         )
         .is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_media_extension_allowlists_reject_unsafe_extensions() {
+        let base = std::env::temp_dir().join(format!("av_media_ext_test_{}", rand::random::<u64>()));
+        let photos_dir = base.join("photos");
+        let docs_dir = base.join("documents");
+        let vault_path = base.join("armoryvault.v4.enc");
+        fs::create_dir_all(&photos_dir).unwrap();
+        fs::create_dir_all(&docs_dir).unwrap();
+
+        let mut vault = VaultCrypto::new(vault_path);
+        vault.setup_vault("MediaExtPass99!", "{}").unwrap();
+
+        assert!(MediaManager::save_photo_bytes_in_dir(&vault, &photos_dir, b"<svg/>", "xss.svg").is_err());
+        assert!(MediaManager::save_photo_bytes_in_dir(&vault, &photos_dir, b"<html/>", "page.html").is_err());
+        assert!(MediaManager::save_document_bytes_in_dir(&vault, &docs_dir, b"MZ", "payload.exe").is_err());
+        assert!(MediaManager::save_document_bytes_in_dir(&vault, &docs_dir, b"#!/bin/sh", "run.sh").is_err());
+
+        assert!(MediaManager::is_allowed_open_extension(Path::new("/vault/documents/stamp.pdf")));
+        assert!(MediaManager::is_allowed_open_extension(Path::new("/vault/photos/rifle.jpg")));
+        assert!(MediaManager::is_allowed_open_extension(Path::new("/vault/documents/notes.txt")));
+        assert!(!MediaManager::is_allowed_open_extension(Path::new("/vault/documents/evil.exe")));
+        assert!(!MediaManager::is_allowed_open_extension(Path::new("/vault/documents/script.sh")));
+        assert!(!MediaManager::is_allowed_open_extension(Path::new("/vault/documents/noext")));
 
         let _ = fs::remove_dir_all(&base);
     }

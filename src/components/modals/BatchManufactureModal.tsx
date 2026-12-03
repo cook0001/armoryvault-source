@@ -10,6 +10,7 @@ import {
 } from '@/components/CustomIcons';
 import { Ammo, ReloadingComponent } from '@/types';
 import { formatPowderMultiUnit, toGrains } from '@/utils/powderUnits';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface BatchManufactureModalProps {
   isOpen: boolean;
@@ -36,9 +37,16 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setBatchQuantity(100);
+      setSelectedPowderId('');
+      setSelectedPrimerId('');
+      setSelectedBrassId('');
+      setSelectedBulletId('');
       loadComponents();
     }
   }, [isOpen, ammo]);
+
+  useEscapeKey(isOpen, onClose, !isSubmitting);
 
   const loadComponents = async () => {
     try {
@@ -211,7 +219,11 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSubmit} className="modal-body flex flex-col gap-4">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body flex flex-col gap-4" style={{ flex: 1, minHeight: 0 }}>
           {/* Batch Quantity Selector Banner */}
           <div className="batch-qty-banner">
             <div>
@@ -467,6 +479,7 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
                 </div>
               </div>
             </div>
+          </div>
           </div>
 
           {/* Action Footer */}

@@ -169,6 +169,22 @@ impl VaultCrypto {
         serde_json::from_str::<LegacyEncryptedVaultFile>(&raw).is_ok()
     }
 
+    fn validate_kdf_params(kdf: &KdfParams) -> Result<(), String> {
+        if kdf.algorithm != "argon2id" {
+            return Err(format!("Unsupported KDF algorithm: {}", kdf.algorithm));
+        }
+        if !(1..=1_048_576).contains(&kdf.memory_kib) {
+            return Err("Argon2id memory parameter out of safe bounds".to_string());
+        }
+        if !(1..=64).contains(&kdf.iterations) {
+            return Err("Argon2id iterations parameter out of safe bounds".to_string());
+        }
+        if !(1..=16).contains(&kdf.parallelism) {
+            return Err("Argon2id parallelism parameter out of safe bounds".to_string());
+        }
+        Ok(())
+    }
+
     fn derive_argon2id_key(
         password: &str,
         salt: &[u8],
@@ -253,6 +269,9 @@ impl VaultCrypto {
 
     /// Initializes a new v4 vault with Argon2id + AES-256-GCM and returns the 64-char hex recovery key.
     pub fn setup_vault(&mut self, password: &str, initial_json: &str) -> Result<String, String> {
+        if self.vault_path.exists() {
+            return Err("Vault is already initialized".to_string());
+        }
         if password.len() < 8 {
             return Err("Master password must be at least 8 characters long".to_string());
         }
@@ -322,6 +341,7 @@ impl VaultCrypto {
     /// Unlocks a v4 vault with the master password and returns the decrypted JSON string.
     pub fn unlock_vault(&mut self, password: &str) -> Result<String, String> {
         let file = self.read_v4_file()?;
+        Self::validate_kdf_params(&file.kdf)?;
         let salt = hex::decode(&file.kdf.salt).map_err(|e| format!("Invalid KDF salt: {}", e))?;
         let kek = Self::derive_argon2id_key(
             password,
@@ -403,17 +423,39 @@ impl VaultCrypto {
         Ok(parsed)
     }
 
-    /// Decrypts the current vault file on disk using the active in-memory master key.
-    pub fn decrypt_vault(&self) -> Result<String, String> {
+    /// Decrypts the current vault file on disk using the active in-memory master key
+    /// and synchronizes the cached header and recovery key with disk.
+    pub fn decrypt_vault(&mut self) -> Result<String, String> {
         let master_key = self
             .master_key
             .as_ref()
             .ok_or_else(|| "Vault is locked".to_string())?;
         let file = self.read_v4_file()?;
+        Self::validate_kdf_params(&file.kdf)?;
+        let rk_vec = Self::open_blob(master_key, &file.encrypted_recovery_key)
+            .map_err(|_| "Corrupted recovery key metadata".to_string())?;
+        if rk_vec.len() != KEY_LEN {
+            return Err("Invalid recovery key metadata length".to_string());
+        }
+        let mut recovery_key = Zeroizing::new([0u8; KEY_LEN]);
+        recovery_key.copy_from_slice(rk_vec.as_slice());
+
         let data_bytes = Self::open_blob(master_key, &file.data)
             .map_err(|_| "Vault cannot be decrypted with current session key".to_string())?;
-        String::from_utf8(data_bytes.to_vec())
-            .map_err(|e| format!("Vault payload is not valid UTF-8: {}", e))
+        let json_str = String::from_utf8(data_bytes.to_vec())
+            .map_err(|e| format!("Vault payload is not valid UTF-8: {}", e))?;
+
+        self.header = Some(V4Header {
+            format: file.format,
+            version: file.version,
+            kdf: file.kdf,
+            password_wrapped_key: file.password_wrapped_key,
+            recovery_wrapped_key: file.recovery_wrapped_key,
+            encrypted_recovery_key: file.encrypted_recovery_key,
+        });
+        self.recovery_key = Some(recovery_key);
+
+        Ok(json_str)
     }
 
     /// Encrypts and atomically persists the unified vault JSON payload.
@@ -455,6 +497,7 @@ impl VaultCrypto {
 
         // Verify current password against on-disk header.
         let file = self.read_v4_file()?;
+        Self::validate_kdf_params(&file.kdf)?;
         let old_salt = hex::decode(&file.kdf.salt).map_err(|e| e.to_string())?;
         let old_kek = Self::derive_argon2id_key(
             current_password,
@@ -493,6 +536,9 @@ impl VaultCrypto {
             (rk, wrapped, stored, Some(hex_code))
         } else {
             let rk_vec = Self::open_blob(&master_key, &file.encrypted_recovery_key)?;
+            if rk_vec.len() != KEY_LEN {
+                return Err("Invalid decrypted recovery key length".to_string());
+            }
             let mut rk = Zeroizing::new([0u8; KEY_LEN]);
             rk.copy_from_slice(rk_vec.as_slice());
             (
@@ -815,6 +861,42 @@ mod tests {
         let (dec_rc, _) =
             VaultCrypto::decrypt_legacy_v2_v3_file(&path, &hex::encode(mk), true).unwrap();
         assert_eq!(dec_rc, payload);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_setup_vault_refuses_overwrite_and_validates_kdf_params() {
+        let path = test_vault_path("no_overwrite");
+        let mut vc = VaultCrypto::new_with_kdf(&path, 8192, 1, 1);
+        vc.setup_vault("OriginalPass#1", r#"{"firearms":[{"id":1}]}"#).unwrap();
+
+        let mut vc2 = VaultCrypto::new_with_kdf(&path, 8192, 1, 1);
+        assert!(vc2.setup_vault("OverwriteAttempt#2", r#"{"firearms":[]}"#).is_err());
+
+        vc.lock();
+        let unlocked = vc.unlock_vault("OriginalPass#1").unwrap();
+        assert!(unlocked.contains(r#""id":1"#));
+        assert!(vc.header.is_some());
+        assert!(vc.get_recovery_code().is_some());
+
+        let kdf = |alg: &str, mem: u32, iters: u32, par: u32| KdfParams {
+            algorithm: alg.to_string(),
+            version: 19,
+            memory_kib: mem,
+            iterations: iters,
+            parallelism: par,
+            salt: "00".to_string(),
+        };
+
+        assert!(VaultCrypto::validate_kdf_params(&kdf("pbkdf2", 65536, 3, 1)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 0, 3, 1)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 1_048_577, 3, 1)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 65536, 0, 1)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 65536, 65, 1)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 65536, 3, 0)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 65536, 3, 17)).is_err());
+        assert!(VaultCrypto::validate_kdf_params(&kdf("argon2id", 65536, 3, 1)).is_ok());
 
         let _ = fs::remove_file(&path);
     }

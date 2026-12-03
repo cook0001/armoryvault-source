@@ -9,10 +9,11 @@ import {
   Stamp,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { NfaTrackerNavIcon, SafeIcon, SuppressorIcon } from '../components/CustomIcons';
 import type { Accessory, Firearm } from '../types';
+import { maskValue, usePrivacyMode } from '../utils/themeEngine';
 
 type NfaItem = {
   id: number;
@@ -29,6 +30,7 @@ type NfaItem = {
 };
 
 export const NfaTracker = () => {
+  const privacyMode = usePrivacyMode();
   const [items, setItems] = useState<NfaItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'Pending' | 'Approved' | 'Suppressor' | 'SBR'>(
     'all'
@@ -50,7 +52,7 @@ export const NfaTracker = () => {
     const accessories = await window.api.getAccessories();
 
     const nfaFirearms: NfaItem[] = (firearms || [])
-      .filter((f: Firearm) => f.is_nfa)
+      .filter((f: Firearm) => f.is_nfa && !f.is_sold)
       .map((f: Firearm) => ({
         id: f.id!,
         source: 'firearm' as const,
@@ -87,6 +89,7 @@ export const NfaTracker = () => {
   const getDaysWaiting = (submittedDate?: string) => {
     if (!submittedDate) return null;
     const submitted = new Date(submittedDate);
+    if (Number.isNaN(submitted.getTime())) return null;
     const now = new Date();
     return Math.max(0, Math.floor((now.getTime() - submitted.getTime()) / (1000 * 60 * 60 * 24)));
   };
@@ -95,6 +98,7 @@ export const NfaTracker = () => {
     if (!submittedDate || !approvedDate) return null;
     const submitted = new Date(submittedDate);
     const approved = new Date(approvedDate);
+    if (Number.isNaN(submitted.getTime()) || Number.isNaN(approved.getTime())) return null;
     return Math.max(
       0,
       Math.floor((approved.getTime() - submitted.getTime()) / (1000 * 60 * 60 * 24))
@@ -127,15 +131,13 @@ export const NfaTracker = () => {
   const sbrCount = items.filter((i) => i.nfaType === 'SBR' || i.nfaType === 'SBS').length;
 
   const avgWaitDays = useMemo(() => {
-    const approvedWithDates = items.filter(
-      (i) => i.stampStatus === 'Approved' && i.stampSubmittedDate && i.stampApprovedDate
-    );
-    if (approvedWithDates.length === 0) return null;
-    const totalDays = approvedWithDates.reduce(
-      (sum, i) => sum + (getDaysTaken(i.stampSubmittedDate, i.stampApprovedDate) || 0),
-      0
-    );
-    return Math.round(totalDays / approvedWithDates.length);
+    const validDurations = items
+      .filter((i) => i.stampStatus === 'Approved')
+      .map((i) => getDaysTaken(i.stampSubmittedDate, i.stampApprovedDate))
+      .filter((d): d is number => d !== null);
+    if (validDurations.length === 0) return null;
+    const totalDays = validDurations.reduce((sum, d) => sum + d, 0);
+    return Math.round(totalDays / validDurations.length);
   }, [items]);
 
   const handlePrintTransportDossier = () => {
@@ -538,7 +540,9 @@ export const NfaTracker = () => {
                     <span>
                       Serial:{' '}
                       <strong style={{ color: '#60a5fa', fontFamily: 'monospace' }}>
-                        {item.serialNumber || '—'}
+                        {item.serialNumber
+                          ? maskValue(item.serialNumber, 'serial', privacyMode)
+                          : '—'}
                       </strong>
                     </span>
                     {item.caliber && (
@@ -627,7 +631,11 @@ export const NfaTracker = () => {
                     title="Click to view details"
                   >
                     <td>
-                      <span className="mono-serial-badge">{item.serialNumber || '—'}</span>
+                      <span className="mono-serial-badge">
+                        {item.serialNumber
+                          ? maskValue(item.serialNumber, 'serial', privacyMode)
+                          : '—'}
+                      </span>
                     </td>
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>

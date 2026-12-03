@@ -465,17 +465,6 @@ export const formatShotgunSpecs = (
 
 export const isShotgunCaliber = (caliber?: string): boolean => {
   if (!caliber) return false;
-  const cal = caliber.toLowerCase();
-  return (
-    cal.includes('ga') ||
-    cal.includes('gauge') ||
-    cal.includes('12ga') ||
-    cal.includes('20ga') ||
-    cal.includes('10ga') ||
-    cal.includes('16ga') ||
-    cal.includes('28ga') ||
-    cal.includes('.410') ||
-    cal.includes('410 bore')
-  );
+  return /\b(?:10|12|16|20|28|410)\s*(?:ga|gauge)\b|\bgauge\b|\b\.?410(?:\s*bore)?\b/i.test(caliber);
 };
 

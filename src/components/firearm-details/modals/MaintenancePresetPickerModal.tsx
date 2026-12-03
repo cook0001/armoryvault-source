@@ -7,6 +7,7 @@ import {
   MAINTENANCE_PROFILES,
   MaintenanceProfile,
 } from '../../../utils/maintenancePresets';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 interface MaintenancePresetPickerModalProps {
   isOpen: boolean;
@@ -32,9 +33,28 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
 
   useEffect(() => {
     if (isOpen) {
+      setPresetTab('profiles');
       setSelectedPresetId(detectFirearmScheduleProfile(firearm).id);
     }
   }, [isOpen, firearm]);
+
+  useEscapeKey(isOpen, onClose);
+
+  const handleTabChange = (tab: 'profiles' | 'custom') => {
+    setPresetTab(tab);
+    if (tab === 'profiles') {
+      setSelectedPresetId(detectFirearmScheduleProfile(firearm).id);
+    } else {
+      setSelectedPresetId(customPresets[0]?.id || '');
+    }
+  };
+
+  const activeSelectionId =
+    presetTab === 'custom'
+      ? customPresets.find((p) => p.id === selectedPresetId)?.id || customPresets[0]?.id || ''
+      : MAINTENANCE_PROFILES[selectedPresetId]?.id || detectFirearmScheduleProfile(firearm).id;
+
+  const canApply = Boolean(activeSelectionId);
 
   if (!isOpen) return null;
 
@@ -87,7 +107,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
           <button
             type="button"
             className={presetTab === 'profiles' ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => setPresetTab('profiles')}
+            onClick={() => handleTabChange('profiles')}
             style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }}
           >
             Standard Action Profiles ({Object.keys(MAINTENANCE_PROFILES).length})
@@ -95,7 +115,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
           <button
             type="button"
             className={presetTab === 'custom' ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => setPresetTab('custom')}
+            onClick={() => handleTabChange('custom')}
             style={{
               padding: '0.4rem 0.9rem',
               fontSize: '0.85rem',
@@ -138,7 +158,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
             {presetTab === 'profiles' ? (
               (Object.values(MAINTENANCE_PROFILES) as MaintenanceProfile[]).map((profile) => {
                 const isDetected = profile.id === detectFirearmScheduleProfile(firearm).id;
-                const isSelected = profile.id === selectedPresetId;
+                const isSelected = profile.id === activeSelectionId;
 
                 return (
                   <div
@@ -170,7 +190,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
                       <strong
                         style={{
                           fontSize: '0.95rem',
-                          color: isSelected ? '#fff' : 'var(--text-primary)',
+                          color: isSelected ? 'var(--accent)' : 'var(--text-primary)',
                         }}
                       >
                         {profile.name}
@@ -232,7 +252,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
               </div>
             ) : (
               customPresets.map((preset) => {
-                const isSelected = preset.id === selectedPresetId;
+                const isSelected = preset.id === activeSelectionId;
                 return (
                   <div
                     key={preset.id}
@@ -299,8 +319,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
             let isDetected = false;
 
             if (presetTab === 'custom') {
-              const custom =
-                customPresets.find((p) => p.id === selectedPresetId) || customPresets[0];
+              const custom = customPresets.find((p) => p.id === activeSelectionId);
               if (custom) {
                 name = custom.name;
                 desc = custom.description || 'Custom user maintenance template';
@@ -308,7 +327,7 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
               }
             } else {
               const profile =
-                MAINTENANCE_PROFILES[selectedPresetId] || MAINTENANCE_PROFILES.semi_pistol;
+                MAINTENANCE_PROFILES[activeSelectionId] || MAINTENANCE_PROFILES.semi_pistol;
               name = profile.name;
               desc = profile.description;
               tasks = profile.tasks;
@@ -495,7 +514,10 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => onLoadPreset(selectedPresetId, 'append', presetTab === 'custom')}
+              disabled={!canApply}
+              onClick={() =>
+                canApply && onLoadPreset(activeSelectionId, 'append', presetTab === 'custom')
+              }
             >
               Append to Existing Tasks
             </button>
@@ -503,7 +525,10 @@ export const MaintenancePresetPickerModal: React.FC<MaintenancePresetPickerModal
           <button
             type="button"
             className="btn-primary"
-            onClick={() => onLoadPreset(selectedPresetId, 'replace', presetTab === 'custom')}
+            disabled={!canApply}
+            onClick={() =>
+              canApply && onLoadPreset(activeSelectionId, 'replace', presetTab === 'custom')
+            }
           >
             <Sparkles size={16} /> Apply Preset
           </button>

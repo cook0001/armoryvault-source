@@ -17,9 +17,12 @@ export interface VaultStoreState {
   setStorageLocations: (locs: StorageLocation[] | ((prev: StorageLocation[]) => StorageLocation[])) => void;
 
   refreshData: (force?: boolean) => Promise<void>;
+  clearStore: () => void;
 }
 
-export const useVaultStore = create<VaultStoreState>((set, get) => ({
+let refreshSeq = 0;
+
+export const useVaultStore = create<VaultStoreState>((set) => ({
   firearms: [],
   ammoList: [],
   accessories: [],
@@ -27,6 +30,19 @@ export const useVaultStore = create<VaultStoreState>((set, get) => ({
   storageLocations: [],
   isLoading: true,
   isLoaded: false,
+
+  clearStore: () => {
+    refreshSeq += 1;
+    set({
+      firearms: [],
+      ammoList: [],
+      accessories: [],
+      components: [],
+      storageLocations: [],
+      isLoading: false,
+      isLoaded: false,
+    });
+  },
 
   setFirearms: (updater) =>
     set((state) => ({
@@ -54,6 +70,7 @@ export const useVaultStore = create<VaultStoreState>((set, get) => ({
     })),
 
   refreshData: async (_force = false) => {
+    const seq = ++refreshSeq;
     if (typeof window === 'undefined' || !window.api) {
       set({ isLoading: false });
       return;
@@ -61,6 +78,7 @@ export const useVaultStore = create<VaultStoreState>((set, get) => ({
 
     try {
       const isLocked = await window.api.isVaultLocked();
+      if (seq !== refreshSeq) return;
       if (isLocked) {
         set({
           firearms: [],
@@ -83,6 +101,7 @@ export const useVaultStore = create<VaultStoreState>((set, get) => ({
         window.api.getComponents(),
         window.api.getStorageLocations ? window.api.getStorageLocations() : Promise.resolve([]),
       ]);
+      if (seq !== refreshSeq) return;
 
       set({
         firearms: Array.isArray(fList) ? fList : [],
@@ -95,7 +114,9 @@ export const useVaultStore = create<VaultStoreState>((set, get) => ({
       });
     } catch (err) {
       console.error('[useVaultStore] Failed to fetch inventory:', err);
-      set({ isLoading: false });
+      if (seq === refreshSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 }));

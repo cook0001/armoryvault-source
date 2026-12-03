@@ -5,6 +5,7 @@ import {
   getItemStorageLocation,
   getStorageCapacityUtilization,
   getStorageTypeTheme,
+  parseStorageUri,
   removeItemFromAllStorage,
 } from './StorageSync';
 
@@ -177,6 +178,17 @@ describe('StorageSync Utility', () => {
     it('returns default fallback theme for unknown type', () => {
       const theme = getStorageTypeTheme('UnknownType' as any);
       expect(theme.text).toBe('#94a3b8');
+    });
+  });
+
+  describe('parseStorageUri', () => {
+    it('parses AV-LOC, AV-STORAGE, AV-LOCATION, and armoryvault:// URI variants', () => {
+      expect(parseStorageUri('AV-LOC-42')).toBe(42);
+      expect(parseStorageUri('av-storage-42')).toBe(42);
+      expect(parseStorageUri('AV-LOCATION-42')).toBe(42);
+      expect(parseStorageUri('armoryvault://storage/42')).toBe(42);
+      expect(parseStorageUri('armoryvault://location/42')).toBe(42);
+      expect(parseStorageUri('invalid-uri')).toBeNull();
     });
   });
 });

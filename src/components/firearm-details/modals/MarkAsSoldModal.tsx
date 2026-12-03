@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 export interface SoldFormData {
   seller_name: string;
@@ -22,13 +23,23 @@ export const MarkAsSoldModal: React.FC<MarkAsSoldModalProps> = ({
   onConfirmSale,
   initialData,
 }) => {
-  const [sellForm, setSellForm] = useState<SoldFormData>({
+  const createInitialForm = (): SoldFormData => ({
     seller_name: initialData?.seller_name || '',
     sold_to_name: initialData?.sold_to_name || '',
     sold_date: initialData?.sold_date || new Date().toISOString().split('T')[0],
     sold_price: initialData?.sold_price || '',
     sale_notes: initialData?.sale_notes || '',
   });
+
+  const [sellForm, setSellForm] = useState<SoldFormData>(createInitialForm);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSellForm(createInitialForm());
+    }
+  }, [isOpen, initialData]);
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -79,6 +90,7 @@ export const MarkAsSoldModal: React.FC<MarkAsSoldModalProps> = ({
             <input
               required
               type="number"
+              min="0"
               step="0.01"
               className="form-input"
               value={sellForm.sold_price}

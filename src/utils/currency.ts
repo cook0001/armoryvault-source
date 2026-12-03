@@ -27,9 +27,17 @@ export function parseCurrency(val: any): number {
  */
 export function parseCurrencyOrNull(val: any): number | null {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'string' && !val.trim()) return null;
-  const num = parseCurrency(val);
-  return Number.isFinite(num) ? num : null;
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  if (typeof val === 'string') {
+    if (!val.trim()) return null;
+    const cleaned = val.replace(/[^0-9.-]/g, '');
+    if (!/[0-9]/.test(cleaned)) return null;
+    const num = parseFloat(cleaned);
+    return Number.isFinite(num) ? num : null;
+  }
+  return null;
 }
 
 export interface FormatCurrencyOptions {

@@ -644,7 +644,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                     ? 'Tab'
                     : parsedData.delimiter === ';'
                       ? 'Semicolon'
-                      : 'Comma'}{' '}
+                      : parsedData.delimiter === '|'
+                        ? 'Pipe'
+                        : 'Comma'}{' '}
                   Delimited)
                 </span>
               </div>
@@ -1052,11 +1054,13 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                             </td>
                             <td style={{ padding: '0.45rem 0.75rem' }}>{item.manufacturer}</td>
                             <td style={{ padding: '0.45rem 0.75rem' }}>
-                              {item.grain_weight ? `${item.grain_weight} gr` : '—'}
+                              {item.grain ? `${item.grain} gr` : '—'}
                             </td>
-                            <td style={{ padding: '0.45rem 0.75rem' }}>{item.quantity}</td>
+                            <td style={{ padding: '0.45rem 0.75rem' }}>{item.count}</td>
                             <td style={{ padding: '0.45rem 0.75rem', color: '#34d399' }}>
-                              {item.box_price ? formatCurrency(item.box_price) : '—'}
+                              {item.boxPrice || item.costPerRound
+                                ? formatCurrency(item.boxPrice || item.costPerRound)
+                                : '—'}
                             </td>
                           </>
                         )}
@@ -1068,9 +1072,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                             <td style={{ padding: '0.45rem 0.75rem', fontWeight: 600 }}>
                               {item.manufacturer}
                             </td>
-                            <td style={{ padding: '0.45rem 0.75rem' }}>{item.model}</td>
+                            <td style={{ padding: '0.45rem 0.75rem' }}>{item.name || '—'}</td>
                             <td style={{ padding: '0.45rem 0.75rem' }}>
-                              {item.quantity} {item.unit}
+                              {item.quantity} {item.weightUnit || 'ct'}
                             </td>
                             <td style={{ padding: '0.45rem 0.75rem', color: '#34d399' }}>
                               {item.cost ? formatCurrency(item.cost) : '—'}
@@ -1080,7 +1084,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
                         {entityType === 'accessories' && (
                           <>
                             <td style={{ padding: '0.45rem 0.75rem', fontWeight: 600 }}>
-                              {item.name}
+                              {item.model || '—'}
                             </td>
                             <td style={{ padding: '0.45rem 0.75rem' }}>{item.type}</td>
                             <td style={{ padding: '0.45rem 0.75rem' }}>

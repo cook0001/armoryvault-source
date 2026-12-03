@@ -22,7 +22,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -97,6 +97,8 @@ export const AmmoDashboard = () => {
     ammoList: vaultAmmoList,
     components: vaultComponents,
     storageLocations: vaultStorageLocations,
+    isLoaded: vaultLoaded,
+    refreshData,
   } = useVaultData();
 
   const [ammoList, setAmmoList] = useState<Ammo[]>(() => vaultAmmoList || []);
@@ -106,11 +108,11 @@ export const AmmoDashboard = () => {
   );
 
   useEffect(() => {
-    if (vaultAmmoList && vaultAmmoList.length > 0) setAmmoList(vaultAmmoList);
-    if (vaultComponents && vaultComponents.length > 0) setComponents(vaultComponents);
-    if (vaultStorageLocations && vaultStorageLocations.length > 0)
-      setStorageLocations(vaultStorageLocations);
-  }, [vaultAmmoList, vaultComponents, vaultStorageLocations]);
+    if (!vaultLoaded) return;
+    setAmmoList(vaultAmmoList || []);
+    setComponents(vaultComponents || []);
+    setStorageLocations(vaultStorageLocations || []);
+  }, [vaultLoaded, vaultAmmoList, vaultComponents, vaultStorageLocations]);
   const storageIndex = useMemo(() => buildStorageIndex(storageLocations), [storageLocations]);
   const [selectedStorageLocationId, setSelectedStorageLocationId] = useState<string>('ALL');
   const [activeDepotView, setActiveDepotView] = useState<DepotView>('ammo');
@@ -160,7 +162,7 @@ export const AmmoDashboard = () => {
 
   // Load Data
   const loadData = async (force = false) => {
-    if (!force && vaultAmmoList && vaultAmmoList.length > 0) {
+    if (!force && vaultLoaded && vaultAmmoList) {
       setAmmoList(vaultAmmoList);
       if (vaultComponents) setComponents(vaultComponents);
       if (vaultStorageLocations) setStorageLocations(vaultStorageLocations);
@@ -237,9 +239,9 @@ export const AmmoDashboard = () => {
         }
       }
 
-      window.history.replaceState({}, document.title);
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
     }
-  }, [location]);
+  }, [location.state, location.key, location.pathname, location.search, navigate]);
 
   const handleToggleMetric = (key: keyof MetricVisibility) => {
     setMetricVisibility((prev) => {
@@ -263,7 +265,7 @@ export const AmmoDashboard = () => {
     setIsAmmoModalOpen(true);
   };
 
-  const openAddComponentModal = (type: 'Powder' | 'Primer' | 'Bullet' | 'Brass' = 'Powder') => {
+  const openAddComponentModal = () => {
     setEditingComponent(null);
     setIsComponentModalOpen(true);
   };
@@ -296,11 +298,14 @@ export const AmmoDashboard = () => {
         itemDetails += `\n${barcodeType}: ${ammo.upc_code}`;
       }
 
-      await window.api.printQRLabel({
+      const printed = await window.api.printQRLabel({
         itemName: `${ammo.caliber} ${ammo.manufacturer || 'Ammo'}`,
         itemDetails,
         qrDataUrl,
       });
+      if (printed === false) {
+        alert('Print popup was blocked by your browser/webview. Please allow popups or save the QR image instead.');
+      }
     } catch (err) {
       console.error('Failed to print QR label', err);
       alert('Failed to print QR label.');
@@ -334,12 +339,14 @@ export const AmmoDashboard = () => {
     }
     if (window.api) {
       await window.api.deleteAmmo(id);
-      await loadData();
+      await loadData(true);
+      await refreshData(true);
       showUndo(`Deleted ${targetAmmo.caliber} (${targetAmmo.count} rds)`, async () => {
         if (window.api?.addAmmo) {
           const { id: _oldId, ...rest } = targetAmmo;
           await window.api.addAmmo(rest as Ammo);
-          await loadData();
+          await loadData(true);
+          await refreshData(true);
         }
       });
     }
@@ -354,14 +361,16 @@ export const AmmoDashboard = () => {
     }
     if (window.api && window.api.deleteComponent) {
       await window.api.deleteComponent(id);
-      await loadData();
+      await loadData(true);
+      await refreshData(true);
       showUndo(
         `Deleted ${targetComp.type}: ${targetComp.manufacturer} ${targetComp.name || ''}`,
         async () => {
           if (window.api?.addComponent) {
             const { id: _oldId, ...rest } = targetComp;
             await window.api.addComponent(rest as ReloadingComponent);
-            await loadData();
+            await loadData(true);
+            await refreshData(true);
           }
         }
       );
@@ -640,6 +649,14 @@ export const AmmoDashboard = () => {
   // Filtered Components List
   const filteredComponents = useMemo(() => {
     return components.filter((c) => {
+      if (selectedStorageLocationId !== 'ALL') {
+        const loc = storageIndex.getLocation('component', c.id);
+        if (selectedStorageLocationId === 'UNASSIGNED') {
+          if (loc) return false;
+        } else if (loc?.id !== Number(selectedStorageLocationId)) {
+          return false;
+        }
+      }
       if (selectedFilterChip === 'low_stock' && !isComponentLow(c)) return false;
       if (selectedFilterChip === 'powder' && c.type !== 'Powder') return false;
       if (selectedFilterChip === 'primer' && c.type !== 'Primer') return false;
@@ -649,12 +666,12 @@ export const AmmoDashboard = () => {
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         const searchable =
-          `${c.manufacturer} ${c.name || ''} ${c.type} ${c.caliber || ''} ${c.notes || ''}`.toLowerCase();
+          `${c.manufacturer || ''} ${c.name || ''} ${c.type || ''} ${c.caliber || ''} ${c.notes || ''}`.toLowerCase();
         return searchable.includes(q);
       }
       return true;
     });
-  }, [components, selectedFilterChip, searchQuery]);
+  }, [components, selectedFilterChip, searchQuery, selectedStorageLocationId, storageIndex]);
 
   return (
     <div className="page-container">
@@ -1114,11 +1131,7 @@ export const AmmoDashboard = () => {
             <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               Total Depot Net Worth:{' '}
               <strong style={{ color: 'var(--success)' }}>
-                $
-                {grandTotalDepotVal.toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+                {maskValue(formatCurrency(grandTotalDepotVal), 'currency', themeConfig.privacyMode)}
               </strong>
             </span>
           </div>
@@ -1306,7 +1319,7 @@ export const AmmoDashboard = () => {
             <span>All Items</span>
             <span className="filter-chip-count">
               {activeDepotView === 'ammo'
-                ? ammoList.length
+                ? ammoList.filter((a) => a.type === activeAmmoTab).length
                 : activeDepotView === 'reloading'
                   ? components.length
                   : ammoList.length + components.length}
@@ -1324,7 +1337,9 @@ export const AmmoDashboard = () => {
                 <span className="filter-chip-count">
                   {
                     ammoList.filter(
-                      (a) => getAmmoCategory(a.caliber, customCategories) === 'Pistol'
+                      (a) =>
+                        a.type === activeAmmoTab &&
+                        getAmmoCategory(a.caliber, customCategories) === 'Pistol'
                     ).length
                   }
                 </span>
@@ -1338,8 +1353,11 @@ export const AmmoDashboard = () => {
                 <span>Rifles</span>
                 <span className="filter-chip-count">
                   {
-                    ammoList.filter((a) => getAmmoCategory(a.caliber, customCategories) === 'Rifle')
-                      .length
+                    ammoList.filter(
+                      (a) =>
+                        a.type === activeAmmoTab &&
+                        getAmmoCategory(a.caliber, customCategories) === 'Rifle'
+                    ).length
                   }
                 </span>
               </button>
@@ -1353,7 +1371,9 @@ export const AmmoDashboard = () => {
                 <span className="filter-chip-count">
                   {
                     ammoList.filter(
-                      (a) => getAmmoCategory(a.caliber, customCategories) === 'Shotgun'
+                      (a) =>
+                        a.type === activeAmmoTab &&
+                        getAmmoCategory(a.caliber, customCategories) === 'Shotgun'
                     ).length
                   }
                 </span>
@@ -1361,7 +1381,10 @@ export const AmmoDashboard = () => {
 
               <button
                 className={`filter-chip ${selectedFilterChip === 'handload' ? 'active' : ''}`}
-                onClick={() => setSelectedFilterChip('handload')}
+                onClick={() => {
+                  setActiveAmmoTab('handload');
+                  setSelectedFilterChip('handload');
+                }}
               >
                 <Flame size={14} color="#f97316" />
                 <span>Handloads</span>
@@ -1443,7 +1466,11 @@ export const AmmoDashboard = () => {
                     : undefined,
               }}
             >
-              {activeDepotView === 'reloading' ? lowComponentAlerts.length : lowAmmoAlerts.length}
+              {activeDepotView === 'reloading'
+                ? lowComponentAlerts.length
+                : activeDepotView === 'combined'
+                  ? lowAmmoAlerts.length + lowComponentAlerts.length
+                  : lowAmmoAlerts.filter((a) => a.type === activeAmmoTab).length}
             </span>
           </button>
         </div>
@@ -1844,7 +1871,7 @@ export const AmmoDashboard = () => {
                                 {ammo.count.toLocaleString()}
                               </strong>
                             </div>
-                            {ammo.costPerRound && (
+                            {(ammo.costPerRound ?? 0) > 0 && (
                               <div style={{ textAlign: 'right' }}>
                                 <span
                                   style={{
@@ -1858,13 +1885,17 @@ export const AmmoDashboard = () => {
                                   Cost / Rnd
                                 </span>
                                 <strong style={{ fontSize: '1.1rem', color: 'var(--success)' }}>
-                                  ${parseCurrency(ammo.costPerRound).toFixed(2)}
+                                  {maskValue(
+                                    formatCurrency(ammo.costPerRound),
+                                    'currency',
+                                    themeConfig.privacyMode
+                                  )}
                                 </strong>
                               </div>
                             )}
                           </div>
 
-                          {ammo.target_stock_goal && (
+                          {(ammo.target_stock_goal ?? 0) > 0 && ammo.target_stock_goal && (
                             <div>
                               <div
                                 style={{
@@ -2417,14 +2448,16 @@ export const AmmoDashboard = () => {
           setIsAddingStockMode(false);
 
           if ((location.state as any)?.syncItemId) {
-            window.history.replaceState({}, document.title);
+            navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
           }
 
-          loadData();
+          await loadData(true);
+          await refreshData(true);
         }}
         editingAmmo={editingAmmo}
         isAddingStockMode={isAddingStockMode}
         initialType={activeAmmoTab === 'handload' ? 'handload' : 'factory'}
+        initialData={editingAmmo ? undefined : formData}
         initialUpc={formData.upc_code}
         storageLocations={storageLocations}
         ammoList={ammoList}
@@ -2501,7 +2534,7 @@ export const AmmoDashboard = () => {
                       {inspectingAmmo.count.toLocaleString()} rds
                     </div>
                   </div>
-                  {inspectingAmmo.costPerRound && (
+                  {(inspectingAmmo.costPerRound ?? 0) > 0 && (
                     <div>
                       <span
                         style={{
@@ -2513,7 +2546,11 @@ export const AmmoDashboard = () => {
                         Cost Per Round
                       </span>
                       <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--success)' }}>
-                        ${parseCurrency(inspectingAmmo.costPerRound).toFixed(2)}
+                        {maskValue(
+                          formatCurrency(inspectingAmmo.costPerRound),
+                          'currency',
+                          themeConfig.privacyMode
+                        )}
                       </div>
                     </div>
                   )}
@@ -2657,7 +2694,10 @@ export const AmmoDashboard = () => {
       <ReloadingComponentModal
         isOpen={isComponentModalOpen}
         onClose={() => setIsComponentModalOpen(false)}
-        onSave={() => loadData()}
+        onSave={async () => {
+          await loadData(true);
+          await refreshData(true);
+        }}
         editingId={editingComponent?.id || null}
         initialData={editingComponent || undefined}
       />
@@ -2676,7 +2716,10 @@ export const AmmoDashboard = () => {
         <BatchManufactureModal
           isOpen={true}
           onClose={() => setBatchManufactureAmmo(null)}
-          onSuccess={() => loadData()}
+          onSuccess={async () => {
+            await loadData(true);
+            await refreshData(true);
+          }}
           ammo={batchManufactureAmmo}
         />
       )}

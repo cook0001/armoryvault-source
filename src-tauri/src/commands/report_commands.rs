@@ -1,10 +1,9 @@
 use crate::commands::AppState;
-use crate::storage::MediaManager;
+use crate::storage::{AppPaths, MediaManager};
 use image::codecs::jpeg::JpegEncoder;
 use image::{GenericImageView, Rgb, RgbImage};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use serde_json::Value;
-use std::path::Path;
 use tauri::State;
 
 const PAGE_W: f32 = 612.0; // US Letter width in points (8.5 in)
@@ -131,8 +130,10 @@ fn mask_serial(serial: &str, mask: bool) -> String {
     if !mask {
         return s.to_string();
     }
-    if s.len() > 4 {
-        format!("***-{}", &s[s.len() - 4..])
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() > 4 {
+        let tail: String = chars[chars.len() - 4..].iter().collect();
+        format!("***-{}", tail)
     } else {
         "***-REDACTED".to_string()
     }
@@ -787,19 +788,15 @@ fn first_image_path(val: &Value) -> Option<String> {
 }
 
 fn load_vault_image(state: &AppState, raw_path: &str) -> Option<Vec<u8>> {
-    let cleaned = raw_path
-        .trim()
-        .trim_start_matches("local-file://localhost")
-        .trim_start_matches("local-file://")
-        .trim_start_matches("file://");
-    if cleaned.is_empty() {
+    let requested = AppPaths::normalize_media_path(raw_path);
+    if requested.as_os_str().is_empty() {
         return None;
     }
     let vault = state.vault.lock().ok()?;
     if vault.is_locked() {
         return None;
     }
-    MediaManager::read_media_bytes(&vault, Path::new(cleaned))
+    MediaManager::read_media_bytes(&vault, &requested)
         .ok()
         .map(|(bytes, _)| bytes)
 }
@@ -1426,7 +1423,9 @@ fn save_pdf_dialog(title: &str, default_name: &str, pdf_bytes: &[u8]) -> Result<
     {
         output_path
     } else {
-        output_path.with_extension("pdf")
+        let mut os = output_path.into_os_string();
+        os.push(".pdf");
+        std::path::PathBuf::from(os)
     };
 
     std::fs::write(&final_path, pdf_bytes).map_err(|e| format!("Failed saving PDF: {}", e))?;
@@ -1666,5 +1665,14 @@ mod tests {
         assert!(text.contains("PHOTOGRAPHIC ASSET SCHEDULE"));
         assert!(text.contains("/Subtype /Image"));
         assert!(text.contains("/Filter /DCTDecode"));
+    }
+
+    #[test]
+    fn test_mask_serial_multibyte_utf8_safe() {
+        assert_eq!(mask_serial("ÄÖÜ-1234", true), "***-1234");
+        assert_eq!(mask_serial("日本語シリアル", true), "***-シリアル");
+        assert_eq!(mask_serial("1234", true), "***-REDACTED");
+        assert_eq!(mask_serial("ÄÖÜ", true), "***-REDACTED");
+        assert_eq!(mask_serial("ÄÖÜ-1234", false), "ÄÖÜ-1234");
     }
 }

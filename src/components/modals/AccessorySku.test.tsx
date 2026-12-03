@@ -55,4 +55,66 @@ describe('AccessoryModal Custom SKU Integration', () => {
       expect(screen.getByText(/Custom SKU "APX-EXT-100" matched and loaded!/i)).toBeDefined();
     });
   });
+
+  test('unwraps lookupUPC items[0] responses and updates mounts without mutating initialData', async () => {
+    const initialMounts = [{ firearmId: 1, quantity: 1 }];
+    const initialData = {
+      type: 'Optic' as const,
+      manufacturer: 'Trijicon',
+      model: 'RMR',
+      quantity: 2,
+      mounts: initialMounts,
+    };
+
+    (window.api.lookupUPC as any).mockResolvedValueOnce({
+      items: [
+        {
+          title: 'Trijicon RMR Type 2 3.25 MOA Red Dot Sight',
+          description: 'Ruggedized miniature reflex optic sight',
+          lowest_recorded_price: 499.99,
+        },
+      ],
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AccessoryModal
+          isOpen={true}
+          onClose={() => {}}
+          onSave={() => {}}
+          editingId={5}
+          initialData={initialData}
+          firearms={[
+            { id: 1, make: 'Glock', model: '19', caliber: '9mm' } as any,
+            { id: 2, make: 'Sig', model: 'P320', caliber: '9mm' } as any,
+          ]}
+        />
+      </MemoryRouter>
+    );
+
+    const qtyInput = screen.getByDisplayValue('1');
+    fireEvent.change(qtyInput, { target: { value: '2' } });
+    expect(initialMounts[0].quantity).toBe(1);
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <AccessoryModal
+          isOpen={true}
+          onClose={() => {}}
+          onSave={() => {}}
+          editingId={null}
+          firearms={[]}
+        />
+      </MemoryRouter>
+    );
+
+    const input = screen.getByPlaceholderText('Scan or type UPC...');
+    fireEvent.change(input, { target: { value: '719307614338' } });
+    fireEvent.click(screen.getByText('Lookup'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Accessory identified and auto-populated/i)).toBeDefined();
+    });
+  });
 });

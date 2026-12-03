@@ -497,4 +497,30 @@ describe('Maintenance Presets & Action Detection', () => {
       )
     ).toBe(true);
   });
+
+  test('routes Nagant M1895 Revolver and avoids shotgun false-positives on 6.5 Creedmoor / .204 Ruger', () => {
+    const nagant: Partial<Firearm> = {
+      make: 'Tula',
+      model: 'Nagant M1895 Revolver',
+      caliber: '7.62x38mmR',
+      action_type: 'DA/SA Revolver',
+    };
+    expect(detectFirearmScheduleProfile(nagant).id).toBe('revolver');
+
+    const creedmoorSemi: Partial<Firearm> = {
+      make: 'Seekins',
+      model: 'SP10',
+      caliber: '6.5 Creedmoor',
+      action_type: 'Semi-Automatic',
+    };
+    expect(detectFirearmScheduleProfile(creedmoorSemi).id).toBe('semi_rifle');
+
+    const ruger204: Partial<Firearm> = {
+      make: 'Savage',
+      model: 'Axis',
+      caliber: '.204 Ruger',
+      action_type: 'Semi-Automatic',
+    };
+    expect(detectFirearmScheduleProfile(ruger204).id).not.toBe('semi_shotgun');
+  });
 });

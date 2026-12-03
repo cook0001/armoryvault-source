@@ -253,8 +253,8 @@ export const parseStorageUri = (input?: string | null): number | null => {
     return isNaN(id) ? null : id;
   }
 
-  // Match AV-STORAGE-{id} or AV-LOCATION-{id}
-  const avPrefixMatch = clean.match(/^AV-(?:STORAGE|LOCATION)-(\d+)$/i);
+  // Match AV-LOC-{id}, AV-STORAGE-{id}, or AV-LOCATION-{id}
+  const avPrefixMatch = clean.match(/^AV-(?:LOC|STORAGE|LOCATION)-(\d+)$/i);
   if (avPrefixMatch) {
     const id = parseInt(avPrefixMatch[1], 10);
     return isNaN(id) ? null : id;

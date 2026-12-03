@@ -123,11 +123,14 @@ export const CommandPalette: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         setIsOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        close();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isOpen, close]);
 
   useEffect(() => {
     if (isOpen) {
@@ -166,14 +169,14 @@ export const CommandPalette: React.FC = () => {
   if (!isOpen) return null;
 
   return (
-    <div className="command-palette-backdrop" onClick={close}>
+    <div className="command-palette-overlay" onClick={close}>
       <div
-        className="command-palette-modal"
+        className="command-palette"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Command Palette"
       >
-        <div className="command-palette-input-row">
+        <div className="command-palette-input-wrap">
           <Search size={18} className="command-palette-search-icon" />
           <input
             ref={inputRef}
@@ -184,12 +187,12 @@ export const CommandPalette: React.FC = () => {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
           />
-          <button type="button" className="btn-icon" onClick={close} aria-label="Close">
+          <button type="button" className="command-palette-close" onClick={close} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <div ref={listRef} className="command-palette-list">
+        <div ref={listRef} className="command-palette-results">
           {filtered.length === 0 ? (
             <div className="command-palette-empty">No matching commands</div>
           ) : (
@@ -204,8 +207,8 @@ export const CommandPalette: React.FC = () => {
                 }}
                 onMouseEnter={() => setSelectedIndex(idx)}
               >
-                <span className="command-palette-label">{cmd.label}</span>
-                {cmd.sublabel && <span className="command-palette-sublabel">{cmd.sublabel}</span>}
+                <span className="command-palette-item-label">{cmd.label}</span>
+                {cmd.sublabel && <span className="command-palette-item-sublabel">{cmd.sublabel}</span>}
               </button>
             ))
           )}

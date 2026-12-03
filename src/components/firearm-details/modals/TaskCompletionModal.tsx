@@ -2,6 +2,7 @@ import { CheckCircle, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Firearm, MaintenanceScheduleItem } from '../../../types';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 export interface TaskCompletionFormData {
   action_performed: string;
@@ -49,6 +50,8 @@ export const TaskCompletionModal: React.FC<TaskCompletionModalProps> = ({
     }
   }, [isOpen, task]);
 
+  useEscapeKey(isOpen, onClose);
+
   if (!isOpen || !task) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,9 +59,10 @@ export const TaskCompletionModal: React.FC<TaskCompletionModalProps> = ({
     if (!firearm || !task) return;
 
     if (window.api && window.api.completeMaintenanceTask) {
-      const partDetailStr = completionForm.part_details
-        ? `${completionForm.part_manufacturer ? completionForm.part_manufacturer + ' ' : ''}${completionForm.part_details}`
-        : completionForm.action_performed;
+      const mfg = completionForm.part_manufacturer.trim();
+      const details = completionForm.part_details.trim();
+      const partCombined = [mfg, details].filter(Boolean).join(' ');
+      const partDetailStr = partCombined || completionForm.action_performed;
       await window.api.completeMaintenanceTask(firearm.id!, task.id, {
         action_performed: completionForm.action_performed,
         part_details: partDetailStr,

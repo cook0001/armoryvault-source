@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AutocompleteInput } from '../components/AutocompleteInput';
 import { RifleIcon } from '../components/CustomIcons';
 import { StorageLocationSelect } from '../components/StorageBadge';
+import { useVaultData } from '../context/VaultDataContext';
 import { Firearm, StorageLocation } from '../types';
 import { formatCaliber } from '../utils/caliberHelpers';
 import { parseCurrencyOrNull } from '../utils/currency';
@@ -21,26 +22,29 @@ import {
   saveStorageLocations,
 } from '../utils/StorageSync';
 
+const INITIAL_FIREARM_FORM: Partial<Firearm> = {
+  make: '',
+  model: '',
+  serial_number: '',
+  caliber: '',
+  barrel_length: '',
+  action_type: '',
+  finish: '',
+  notes: '',
+  purchase_price: null,
+  purchase_date: '',
+  condition: '',
+  image_path: '',
+  is_sold: false,
+  purchased_from: '',
+  firearm_type: '',
+};
+
 export const FirearmForm = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [formData, setFormData] = useState<Partial<Firearm>>({
-    make: '',
-    model: '',
-    serial_number: '',
-    caliber: '',
-    barrel_length: '',
-    action_type: '',
-    finish: '',
-    notes: '',
-    purchase_price: null,
-    purchase_date: '',
-    condition: '',
-    image_path: '',
-    is_sold: false,
-    purchased_from: '',
-    firearm_type: '',
-  });
+  const { refreshData } = useVaultData();
+  const [formData, setFormData] = useState<Partial<Firearm>>(INITIAL_FIREARM_FORM);
   const [locations, setLocations] = useState<StorageLocation[]>([]);
   const [storageLocationId, setStorageLocationId] = useState<number | null>(null);
   const [previews, setPreviews] = useState<{ url: string; isExisting: boolean; path?: string }[]>(
@@ -54,9 +58,11 @@ export const FirearmForm = () => {
         setLocations(locs || []);
         if (id) {
           const matched = getItemStorageLocation('firearm', Number(id), locs || []);
-          if (matched) setStorageLocationId(matched.id || null);
+          setStorageLocationId(matched?.id ?? null);
         } else if (location.state?.parsedData?.storageLocationId) {
           setStorageLocationId(Number(location.state.parsedData.storageLocationId));
+        } else {
+          setStorageLocationId(null);
         }
       });
     }
@@ -146,6 +152,10 @@ export const FirearmForm = () => {
       if (currentPreviews.length > 0) {
         setPreviews(currentPreviews);
       }
+    } else {
+      setFormData(INITIAL_FIREARM_FORM);
+      setPreviews([]);
+      setStorageLocationId(null);
     }
   }, [id, location.state]);
 
@@ -207,7 +217,8 @@ export const FirearmForm = () => {
     if (id) {
       await window.api.updateFirearm(Number(id), payload);
     } else {
-      const res: any = await window.api.addFirearm(payload);
+      const { id: _ignoredId, ...createPayload } = payload;
+      const res: any = await window.api.addFirearm(createPayload as Firearm);
       if (typeof res === 'number') {
         savedId = res;
       } else if (res && typeof res.id === 'number') {
@@ -230,6 +241,8 @@ export const FirearmForm = () => {
       );
       await saveStorageLocations(updatedLocations);
     }
+
+    await refreshData(true);
 
     if (id) {
       navigate(`/details/${id}`);
@@ -458,7 +471,7 @@ export const FirearmForm = () => {
                 min="0"
                 name="purchase_price"
                 className="form-input"
-                value={formData.purchase_price || ''}
+                value={formData.purchase_price ?? ''}
                 onChange={handleChange}
                 placeholder="0.00"
               />

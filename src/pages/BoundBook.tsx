@@ -11,19 +11,22 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Firearm } from '../types';
 import { exportToCSV } from '../utils/csvExport';
 import { formatCurrency } from '../utils/currency';
+import { maskValue, usePrivacyMode } from '../utils/themeEngine';
 
 type BoundBookFilter = 'all' | 'open' | 'disposed' | 'vintage';
 
 export const BoundBook = () => {
+  const privacyMode = usePrivacyMode();
   const [firearms, setFirearms] = useState<Firearm[]>([]);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<BoundBookFilter>('all');
   const [visibleCount, setVisibleCount] = useState(50);
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const loadMoreRef = useRef<HTMLTableRowElement | null>(null);
   const [isAtfComplianceMode, setIsAtfComplianceMode] = useState<boolean>(() => {
     try {
@@ -115,7 +118,10 @@ export const BoundBook = () => {
     setVisibleCount(50);
   }, [search, filterStatus, isAtfComplianceMode]);
 
+  const hasMore = visibleCount < filteredFirearms.length;
+
   useEffect(() => {
+    if (!hasMore) return;
     if (typeof IntersectionObserver === 'undefined') {
       setVisibleCount(filteredFirearms.length);
       return;
@@ -132,7 +138,27 @@ export const BoundBook = () => {
       observer.observe(loadMoreRef.current);
     }
     return () => observer.disconnect();
-  }, [filteredFirearms.length]);
+  }, [filteredFirearms.length, hasMore]);
+
+  useEffect(() => {
+    if (!isPreparingPrint) return;
+    if (visibleCount >= filteredFirearms.length) {
+      const raf = requestAnimationFrame(() => {
+        window.print();
+        setIsPreparingPrint(false);
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [isPreparingPrint, visibleCount, filteredFirearms.length]);
+
+  const handlePrintLedger = () => {
+    if (visibleCount < filteredFirearms.length) {
+      setVisibleCount(filteredFirearms.length);
+      setIsPreparingPrint(true);
+    } else {
+      window.print();
+    }
+  };
 
   const displayedFirearms = useMemo(() => {
     return filteredFirearms.slice(0, visibleCount);
@@ -147,6 +173,7 @@ export const BoundBook = () => {
         : 'collector_firearm_ledger.csv';
       if (window.api?.exportData) {
         await window.api.exportData(csvString, filename);
+      } else {
         const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -238,7 +265,7 @@ export const BoundBook = () => {
 
           <button
             className="btn-primary"
-            onClick={() => window.print()}
+            onClick={handlePrintLedger}
             title={
               isAtfComplianceMode
                 ? 'Print official 8.5x11 landscape ATF record ledger'
@@ -556,7 +583,9 @@ export const BoundBook = () => {
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                           <span className="mono-serial-badge">
-                            {f.serial_number || 'NO SERIAL'}
+                            {f.serial_number
+                              ? maskValue(f.serial_number, 'serial', privacyMode)
+                              : 'NO SERIAL'}
                           </span>
                           {issues.length > 0 && (
                             <span
@@ -591,7 +620,7 @@ export const BoundBook = () => {
                           color: 'var(--text-secondary)',
                         }}
                       >
-                        {f.purchased_from || 'Private Party'}
+                        {maskValue(f.purchased_from || 'Private Party', 'text', privacyMode)}
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>
                         {f.is_sold ? (
@@ -603,7 +632,7 @@ export const BoundBook = () => {
                       <td>
                         {f.is_sold ? (
                           <strong style={{ color: 'var(--text-primary)' }}>
-                            {f.sold_to_name || 'Private Buyer'}
+                            {maskValue(f.sold_to_name || 'Private Buyer', 'text', privacyMode)}
                           </strong>
                         ) : (
                           <span style={{ color: 'var(--text-muted)' }}>—</span>
@@ -642,7 +671,11 @@ export const BoundBook = () => {
                     // Simple Collector Columns
                     <>
                       <td>
-                        <span className="mono-serial-badge">{f.serial_number || '—'}</span>
+                        <span className="mono-serial-badge">
+                          {f.serial_number
+                            ? maskValue(f.serial_number, 'serial', privacyMode)
+                            : '—'}
+                        </span>
                       </td>
                       <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                         {f.make} {f.model}
@@ -658,7 +691,11 @@ export const BoundBook = () => {
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>
                         {f.purchase_date || '—'}
                       </td>
-                      <td style={{ color: 'var(--text-secondary)' }}>{f.purchased_from || '—'}</td>
+                      <td style={{ color: 'var(--text-secondary)' }}>
+                        {f.purchased_from
+                          ? maskValue(f.purchased_from, 'text', privacyMode)
+                          : '—'}
+                      </td>
                       <td
                         style={{
                           fontFamily: 'var(--font-mono)',
@@ -666,7 +703,9 @@ export const BoundBook = () => {
                           color: 'var(--text-primary)',
                         }}
                       >
-                        {f.purchase_price != null ? formatCurrency(f.purchase_price) : '—'}
+                        {f.purchase_price != null
+                          ? maskValue(formatCurrency(f.purchase_price), 'currency', privacyMode)
+                          : '—'}
                       </td>
                       <td>
                         {f.is_sold ? (
@@ -682,7 +721,7 @@ export const BoundBook = () => {
             })}
 
             {visibleCount < filteredFirearms.length && (
-              <tr ref={loadMoreRef}>
+              <tr ref={loadMoreRef} className="no-print">
                 <td
                   colSpan={isAtfComplianceMode ? 9 : 8}
                   style={{

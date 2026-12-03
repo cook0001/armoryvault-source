@@ -33,12 +33,12 @@ export const exportToCSV = (firearms: Firearm[]): string => {
     escapeCSV(f.barrel_length),
     escapeCSV(f.action_type),
     escapeCSV(f.purchase_date),
-    f.purchase_price || '',
+    f.purchase_price ?? '',
     escapeCSV(f.condition),
     f.is_sold ? 'Sold' : 'Available',
     escapeCSV(f.sold_to_name),
     escapeCSV(f.sold_date),
-    f.sold_price || ''
+    f.sold_price ?? ''
   ]);
 
   const csvContent = [

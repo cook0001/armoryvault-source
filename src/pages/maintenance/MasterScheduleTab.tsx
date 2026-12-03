@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
   Trash2,
   Wrench,
@@ -12,12 +13,14 @@ import {
 import React, { memo, useState } from 'react';
 import type { Firearm, MaintenanceScheduleItem } from '@/types';
 import { detectMaintenanceProfile } from '@/utils/maintenancePresets';
+import { maskValue, usePrivacyMode } from '@/utils/themeEngine';
 
 interface MasterScheduleTabProps {
   firearms: Firearm[];
   firearmProfilesMap: Map<number, ReturnType<typeof detectMaintenanceProfile>>;
   firearmRoundsMap: Map<number, number>;
   searchQuery: string;
+  setSearchQuery?: (val: string) => void;
   onOpenQuickService: (firearmId: number, taskId?: string, taskName?: string) => void;
   onApplyPreset: (firearm: Firearm) => Promise<void>;
   onSaveScheduleItem: (
@@ -40,6 +43,7 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
     firearmProfilesMap,
     firearmRoundsMap,
     searchQuery,
+    setSearchQuery,
     onOpenQuickService,
     onApplyPreset,
     onSaveScheduleItem,
@@ -47,6 +51,7 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
     onDeleteTask,
     onNavigateDetails,
   }) => {
+    const privacyMode = usePrivacyMode();
     // Inline editing schedule interval state
     const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
     const [editIntervalRounds, setEditIntervalRounds] = useState<string>('');
@@ -68,8 +73,14 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
 
     const handleSaveEditSchedule = async (firearm: Firearm, taskId: string) => {
       const rounds = Number.parseInt(editIntervalRounds, 10);
-      const days = editIntervalDays.trim() ? Number.parseInt(editIntervalDays, 10) : undefined;
       if (Number.isNaN(rounds) || rounds <= 0) return;
+      const trimmedDays = editIntervalDays.trim();
+      let days: number | undefined;
+      if (trimmedDays) {
+        const parsedDays = Number.parseInt(trimmedDays, 10);
+        if (Number.isNaN(parsedDays) || parsedDays <= 0) return;
+        days = parsedDays;
+      }
       await onSaveScheduleItem(firearm, taskId, rounds, days);
       setEditingScheduleId(null);
     };
@@ -78,7 +89,13 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
       if (!newTaskName.trim() || !onAddTask) return;
       const rounds = Number.parseInt(newTaskRounds, 10);
       if (Number.isNaN(rounds) || rounds <= 0) return;
-      const days = newTaskDays.trim() ? Number.parseInt(newTaskDays, 10) : undefined;
+      const trimmedDays = newTaskDays.trim();
+      let days: number | undefined;
+      if (trimmedDays) {
+        const parsedDays = Number.parseInt(trimmedDays, 10);
+        if (Number.isNaN(parsedDays) || parsedDays <= 0) return;
+        days = parsedDays;
+      }
 
       setIsSubmittingTask(true);
       try {
@@ -105,29 +122,60 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
       }
     };
 
-    if (firearms.length === 0) {
-      return (
-        <div
-          className="card"
-          style={{
-            padding: '3rem 1.5rem',
-            textAlign: 'center',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Wrench size={32} style={{ margin: '0 auto 0.75rem', opacity: 0.5 }} />
-          <p style={{ margin: 0 }}>
-            {searchQuery
-              ? `No firearms found matching "${searchQuery}" in the armory schedule.`
-              : 'No firearms in the collection yet.'}
-          </p>
-        </div>
-      );
-    }
-
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {firearms.map((firearm) => {
+        {setSearchQuery && (
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', maxWidth: '360px' }}>
+            <div style={{ position: 'relative', flex: 1 }}>
+              <Search
+                size={16}
+                style={{
+                  position: 'absolute',
+                  left: '0.75rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-secondary)',
+                }}
+              />
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Search firearms in schedule..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{ paddingLeft: '2.2rem', width: '100%' }}
+              />
+            </div>
+            {searchQuery && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setSearchQuery('')}
+                style={{ padding: '0.45rem 0.75rem', fontSize: '0.82rem' }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+        {firearms.length === 0 ? (
+          <div
+            className="card"
+            style={{
+              padding: '3rem 1.5rem',
+              textAlign: 'center',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Wrench size={32} style={{ margin: '0 auto 0.75rem', opacity: 0.5 }} />
+            <p style={{ margin: 0 }}>
+              {searchQuery
+                ? `No firearms found matching "${searchQuery}" in the armory schedule.`
+                : 'No firearms in the collection yet.'}
+            </p>
+          </div>
+        ) : (
+          firearms.map((firearm) => {
           const hasSchedules =
             firearm.maintenance_schedules && firearm.maintenance_schedules.length > 0;
           const detectedProfile =
@@ -169,7 +217,9 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
                       marginTop: '0.2rem',
                     }}
                   >
-                    {firearm.caliber} • SN: {firearm.serial_number || 'N/A'} • Total Rounds Fired:{' '}
+                    {firearm.caliber} • SN:{' '}
+                    {maskValue(firearm.serial_number || 'N/A', 'serial', privacyMode)} • Total Rounds
+                    Fired:{' '}
                     <strong style={{ color: 'var(--text-primary)' }}>
                       {totalRounds.toLocaleString()}
                     </strong>
@@ -604,7 +654,7 @@ export const MasterScheduleTab: React.FC<MasterScheduleTabProps> = memo(
               )}
             </div>
           );
-        })}
+        }))}
       </div>
     );
   }

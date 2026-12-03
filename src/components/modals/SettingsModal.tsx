@@ -9,6 +9,7 @@ import {
   type ThemeMode,
   type UiDensity,
 } from '@/utils/themeEngine';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 import {
   AboutLicenseSettingsSection,
   AppearanceSettingsSection,
@@ -49,6 +50,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
     const [isLicenseModalOpen, setIsLicenseModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
     const [theme, setTheme] = useState<ThemeConfig>(() => getStoredTheme());
+
+    useEscapeKey(
+      isOpen,
+      onClose,
+      !isCsvImportOpen && !isLicenseModalOpen && !isUpdateModalOpen
+    );
 
     const loadSettings = useCallback(async () => {
       try {
@@ -216,7 +223,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
               </button>
             </div>
 
-            <div className="settings-modal-body">
+            <div className="settings-modal-body settings-sections-list">
               <SecuritySettingsSection
                 onOpenChangePassword={() => {
                   onClose();

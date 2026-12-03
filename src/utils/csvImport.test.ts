@@ -4,6 +4,7 @@ import {
   detectDelimiter,
   detectEntityType,
   parseRawCsv,
+  resolveAmmoDuplicates,
   resolveFirearmsDuplicates,
   standardizeCondition,
   standardizeDate,
@@ -195,7 +196,7 @@ describe('CSV Import Engine (RFC 4180 & Competitor Converters)', () => {
 
       expect(result.valid).toHaveLength(1);
       const c = result.valid[0];
-      expect(c.type).toBe('powder');
+      expect(c.type).toBe('Powder');
       expect(c.manufacturer).toBe('Hodgdon');
       expect(c.name).toBe('Varget');
       expect(c.quantity).toBe(8);
@@ -320,6 +321,78 @@ describe('CSV Import Engine (RFC 4180 & Competitor Converters)', () => {
       expect(ammo.notes).toContain('Rifle: Tikka T3x TAC A1');
       expect(ammo.notes).toContain('Node 4');
       expect(ammo.notes).toContain('Chrono: 2722 fps');
+    });
+  });
+
+  describe('Regression Coverage', () => {
+    it('treats mid-field quotes as literal characters without swallowing commas', () => {
+      const csv = `Make,Model,Serial,Caliber\nGlock,19 4" Barrel,SN-4IN,9mm Luger`;
+      const parsed = parseRawCsv(csv);
+      expect(parsed.rows).toHaveLength(1);
+      expect(parsed.rows[0]).toEqual(['Glock', '19 4" Barrel', 'SN-4IN', '9mm Luger']);
+    });
+
+    it('strips commas when parsing formatted quantities and numeric fields', () => {
+      const ammoCsv = `Caliber,Brand,Rounds,Grain Weight,Boxes,Rounds Per Box,Box Price\n9mm Luger,Federal,"1,250",124,,,$18.99\n5.56 NATO,Winchester,,55,10,20,$10.00`;
+      const parsed = parseRawCsv(ammoCsv);
+      const mappings = autoMapHeaders(parsed.headers, 'ammo');
+      const result = transformAmmoRows(parsed.rawRows, mappings);
+
+      expect(result.valid[0].count).toBe(1250);
+      expect(result.valid[0].boxPrice).toBe(18.99);
+      expect(result.valid[1].count).toBe(200);
+      expect(result.valid[1].costPerRound).toBeCloseTo(0.5, 4);
+    });
+
+    it('preserves unmapped firearm fields during duplicate update resolution', () => {
+      const csv = `Make,Model,Serial,Purchase Price\nGlock,19 MOS,ABC1234,$620.00`;
+      const parsed = parseRawCsv(csv);
+      const mappings = autoMapHeaders(parsed.headers, 'firearms');
+      const { valid } = transformFirearmsRows(parsed.rawRows, mappings);
+
+      const existing: any[] = [
+        {
+          id: 7,
+          make: 'Glock',
+          model: '19',
+          serial_number: 'ABC1234',
+          caliber: '9mm Luger',
+          finish: 'nDLC',
+          round_count: 1400,
+        },
+      ];
+
+      const { toUpdate } = resolveFirearmsDuplicates(valid, existing, 'update');
+      expect(toUpdate).toHaveLength(1);
+      expect(toUpdate[0].updatedItem.model).toBe('19 MOS');
+      expect(toUpdate[0].updatedItem.purchase_price).toBe(620);
+      expect(toUpdate[0].updatedItem.caliber).toBe('9mm Luger');
+      expect(toUpdate[0].updatedItem.finish).toBe('nDLC');
+      expect(toUpdate[0].updatedItem.round_count).toBe(1400);
+    });
+
+    it('includes grain and type in ammo dedupe key and accumulates multiple updates to same ID', () => {
+      const existing: any[] = [
+        { id: 10, caliber: '9mm Luger', manufacturer: 'Federal', projectile: 'FMJ', grain: 115, type: 'factory', count: 100 },
+        { id: 11, caliber: '9mm Luger', manufacturer: 'Federal', projectile: 'FMJ', grain: 124, type: 'factory', count: 50 },
+      ];
+      const incoming: any[] = [
+        { caliber: '9mm Luger', manufacturer: 'Federal', projectile: 'FMJ', grain: 115, type: 'factory', count: 200 },
+        { caliber: '9mm Luger', manufacturer: 'Federal', projectile: 'FMJ', grain: 115, type: 'factory', count: 150 },
+        { caliber: '9mm Luger', manufacturer: 'Federal', projectile: 'FMJ', grain: 124, type: 'handload', count: 40 },
+      ];
+
+      const { toInsert, toUpdate } = resolveAmmoDuplicates(incoming, existing, 'update');
+      expect(toInsert).toHaveLength(1);
+      expect(toInsert[0].type).toBe('handload');
+      expect(toUpdate).toHaveLength(1);
+      expect(toUpdate[0].existingId).toBe(10);
+      expect(toUpdate[0].updatedItem.count).toBe(450);
+    });
+
+    it('standardizes dates using local calendar values without UTC shift', () => {
+      expect(standardizeDate('05/14/2021')).toBe('2021-05-14');
+      expect(standardizeDate('January 5, 2026')).toBe('2026-01-05');
     });
   });
 });

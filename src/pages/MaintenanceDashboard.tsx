@@ -14,16 +14,18 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { OpticZeroModal } from '@/components/modals/OpticZeroModal';
 import { QuickServiceModal } from '@/components/modals/QuickServiceModal';
+import { useVaultData } from '@/context/VaultDataContext';
 import type { Firearm, MaintenanceLog, MaintenanceScheduleItem, OpticZeroRecord } from '@/types';
 import { formatCurrency, parseCurrency } from '@/utils/currency';
 import {
   createScheduleItemsFromProfile,
   detectMaintenanceProfile,
 } from '@/utils/maintenancePresets';
+import { maskValue, usePrivacyMode } from '@/utils/themeEngine';
 import { getPlatformInspectionChecks } from '@/utils/workOrderExporter';
 import { ThresholdSettingsModal } from './maintenance/ThresholdSettingsModal';
 import { MasterScheduleTab } from './maintenance/MasterScheduleTab';
@@ -51,6 +53,8 @@ const getDaysSinceLast = (task: MaintenanceScheduleItem): number => {
 };
 
 export const MaintenanceDashboard: React.FC = () => {
+  const { firearms: vaultFirearms, isLoaded: vaultLoaded, refreshData } = useVaultData();
+  const privacyMode = usePrivacyMode();
   const [firearms, setFirearms] = useState<Firearm[]>([]);
   const [activeTab, setActiveTab] = useState<TabView>('service_board');
   const navigate = useNavigate();
@@ -121,6 +125,11 @@ export const MaintenanceDashboard: React.FC = () => {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!vaultLoaded) return;
+    setFirearms(vaultFirearms.filter((f: Firearm) => !f.is_sold));
+  }, [vaultFirearms, vaultLoaded]);
 
   useEffect(() => {
     loadFirearms();
@@ -230,21 +239,50 @@ export const MaintenanceDashboard: React.FC = () => {
           });
         }
       } else if (f.maintenance_round_threshold || f.maintenance_date_threshold_days) {
-        // Fallback for firearms with legacy single threshold
+        // Fallback for firearms with legacy single threshold — compute baseline from latest Cleaning log
         const totalRounds = firearmTotalRounds;
+        const logs = f.logs || [];
+        let bestCleaningIdx = -1;
+        let bestCleaningTime = -Infinity;
+        for (let i = 0; i < logs.length; i++) {
+          if (logs[i].type === 'Cleaning' && logs[i].date) {
+            const t = new Date(logs[i].date).getTime();
+            if (!Number.isNaN(t) && t >= bestCleaningTime) {
+              bestCleaningTime = t;
+              bestCleaningIdx = i;
+            }
+          }
+        }
+        const latestCleaningLog = bestCleaningIdx >= 0 ? logs[bestCleaningIdx] : null;
+        let roundsSince = totalRounds;
+        if (latestCleaningLog && bestCleaningIdx >= 0) {
+          roundsSince = 0;
+          for (let i = 0; i < logs.length; i++) {
+            const l = logs[i];
+            if (l.type === 'Range') {
+              const lt = l.date ? new Date(l.date).getTime() : NaN;
+              if (!Number.isNaN(lt) && (lt > bestCleaningTime || (lt === bestCleaningTime && i > bestCleaningIdx))) {
+                roundsSince += l.rounds_fired || 0;
+              }
+            }
+          }
+        }
+        const lastPerformedRounds = Math.max(0, totalRounds - roundsSince);
+        const baselineDateStr = latestCleaningLog?.date || f.purchase_date;
         const legacyTask: MaintenanceScheduleItem = {
           id: `legacy_${f.id}`,
           task_name: 'Standard Cleaning & Inspection',
           interval_rounds: f.maintenance_round_threshold || 500,
           interval_days: f.maintenance_date_threshold_days,
-          last_performed_rounds: 0,
-          last_performed_date: f.purchase_date,
+          last_performed_rounds: lastPerformedRounds,
+          last_performed_date: baselineDateStr,
         };
 
         const isRoundOverdue =
-          !!f.maintenance_round_threshold && totalRounds >= f.maintenance_round_threshold;
-        const daysSince = f.purchase_date
-          ? Math.floor((Date.now() - new Date(f.purchase_date).getTime()) / (1000 * 3600 * 24))
+          !!f.maintenance_round_threshold && roundsSince >= f.maintenance_round_threshold;
+        const baselineMs = baselineDateStr ? new Date(baselineDateStr).getTime() : NaN;
+        const daysSince = !Number.isNaN(baselineMs)
+          ? Math.max(0, Math.floor((Date.now() - baselineMs) / (1000 * 3600 * 24)))
           : -1;
         const isDateOverdue =
           !!f.maintenance_date_threshold_days &&
@@ -255,7 +293,7 @@ export const MaintenanceDashboard: React.FC = () => {
         const isRoundDueSoon =
           !isRoundOverdue &&
           !!f.maintenance_round_threshold &&
-          f.maintenance_round_threshold - totalRounds <= dueSoonRounds;
+          f.maintenance_round_threshold - roundsSince <= dueSoonRounds;
         const isDateDueSoon =
           !isDateOverdue &&
           !!f.maintenance_date_threshold_days &&
@@ -266,7 +304,7 @@ export const MaintenanceDashboard: React.FC = () => {
         entries.push({
           firearm: f,
           task: legacyTask,
-          roundsSince: totalRounds,
+          roundsSince,
           daysSince,
           isRoundOverdue,
           isDateOverdue,
@@ -276,7 +314,7 @@ export const MaintenanceDashboard: React.FC = () => {
           isDueSoon,
           isGoodStanding: !isOverdue && !isDueSoon,
           roundProgress: f.maintenance_round_threshold
-            ? Math.min(100, Math.round((totalRounds / f.maintenance_round_threshold) * 100))
+            ? Math.min(100, Math.round((roundsSince / f.maintenance_round_threshold) * 100))
             : 0,
           daysProgress:
             f.maintenance_date_threshold_days && daysSince !== -1
@@ -297,7 +335,8 @@ export const MaintenanceDashboard: React.FC = () => {
   const scheduledFirearmsCount = firearms.filter(
     (f) =>
       (f.maintenance_schedules && f.maintenance_schedules.length > 0) ||
-      f.maintenance_round_threshold
+      f.maintenance_round_threshold ||
+      f.maintenance_date_threshold_days
   ).length;
 
   // Total maintenance spend across all firearms
@@ -336,10 +375,10 @@ export const MaintenanceDashboard: React.FC = () => {
       const q = debouncedSearchQuery.toLowerCase();
       const matchesSearch =
         !q ||
-        entry.firearm.make.toLowerCase().includes(q) ||
-        entry.firearm.model.toLowerCase().includes(q) ||
-        entry.firearm.serial_number.toLowerCase().includes(q) ||
-        entry.task.task_name.toLowerCase().includes(q);
+        (entry.firearm.make || '').toLowerCase().includes(q) ||
+        (entry.firearm.model || '').toLowerCase().includes(q) ||
+        (entry.firearm.serial_number || '').toLowerCase().includes(q) ||
+        (entry.task.task_name || '').toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
 
@@ -356,10 +395,10 @@ export const MaintenanceDashboard: React.FC = () => {
     if (!q) return firearms;
     return firearms.filter(
       (f) =>
-        f.make.toLowerCase().includes(q) ||
-        f.model.toLowerCase().includes(q) ||
-        f.serial_number?.toLowerCase().includes(q) ||
-        f.caliber?.toLowerCase().includes(q)
+        (f.make || '').toLowerCase().includes(q) ||
+        (f.model || '').toLowerCase().includes(q) ||
+        (f.serial_number || '').toLowerCase().includes(q) ||
+        (f.caliber || '').toLowerCase().includes(q)
     );
   }, [firearms, debouncedSearchQuery]);
 
@@ -402,6 +441,7 @@ export const MaintenanceDashboard: React.FC = () => {
         })
       );
 
+      const computedTotalRounds = getTotalRounds(firearm);
       const woData = {
         date: log?.date || today,
         work_order_number: `WO-${(log?.date || today).replace(/-/g, '')}-${firearm.id || 101}`,
@@ -411,7 +451,7 @@ export const MaintenanceDashboard: React.FC = () => {
           model: firearm.model,
           caliber: firearm.caliber,
           serial_number: firearm.serial_number,
-          round_count: firearm.round_count || 0,
+          round_count: computedTotalRounds,
           type: firearm.firearm_type || 'Firearm',
           location: (firearm as any).location || 'Vault',
           condition: firearm.condition,
@@ -423,7 +463,7 @@ export const MaintenanceDashboard: React.FC = () => {
             log?.repaired_part ||
             `${log?.type || 'Scheduled'} Service`,
           category: log?.type || 'Routine Maintenance',
-          round_count_at_service: (log as any)?.round_count_at_service || firearm.round_count || 0,
+          round_count_at_service: (log as any)?.round_count_at_service || computedTotalRounds,
           notes:
             log?.notes || 'Standard protocol executed according to armorer factory specifications.',
           cost: log?.cost || 0,
@@ -475,7 +515,8 @@ export const MaintenanceDashboard: React.FC = () => {
     if (window.api) {
       await window.api.updateFirearm(firearm.id!, updatedFirearm);
       window.dispatchEvent(new CustomEvent('armoryvault-reload'));
-      loadFirearms();
+      await loadFirearms();
+      await refreshData(true);
     }
   };
 
@@ -506,7 +547,8 @@ export const MaintenanceDashboard: React.FC = () => {
     if (window.api) {
       await window.api.updateFirearm(firearm.id!, updatedFirearm);
       window.dispatchEvent(new CustomEvent('armoryvault-reload'));
-      loadFirearms();
+      await loadFirearms();
+      await refreshData(true);
     }
   };
 
@@ -535,7 +577,8 @@ export const MaintenanceDashboard: React.FC = () => {
     if (window.api) {
       await window.api.updateFirearm(firearm.id!, updatedFirearm);
       window.dispatchEvent(new CustomEvent('armoryvault-reload'));
-      loadFirearms();
+      await loadFirearms();
+      await refreshData(true);
     }
   };
 
@@ -552,7 +595,8 @@ export const MaintenanceDashboard: React.FC = () => {
     if (window.api) {
       await window.api.updateFirearm(firearm.id!, updatedFirearm);
       window.dispatchEvent(new CustomEvent('armoryvault-reload'));
-      loadFirearms();
+      await loadFirearms();
+      await refreshData(true);
     }
   };
 
@@ -567,7 +611,8 @@ export const MaintenanceDashboard: React.FC = () => {
     if (window.api) {
       await window.api.updateFirearm(firearm.id!, updatedFirearm);
       window.dispatchEvent(new CustomEvent('armoryvault-reload'));
-      loadFirearms();
+      await loadFirearms();
+      await refreshData(true);
     }
   };
 
@@ -666,7 +711,8 @@ export const MaintenanceDashboard: React.FC = () => {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => handleOpenQuickService(firearms[0]?.id || 1)}
+            disabled={firearms.length === 0}
+            onClick={() => firearms[0]?.id && handleOpenQuickService(firearms[0].id)}
             style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
           >
             <PlusCircle size={16} />
@@ -940,7 +986,7 @@ export const MaintenanceDashboard: React.FC = () => {
                 color: 'var(--success)',
               }}
             >
-              {formatCurrency(totalMaintenanceCost)}
+              {maskValue(formatCurrency(totalMaintenanceCost), 'currency', privacyMode)}
             </div>
             <div
               style={{
@@ -1105,7 +1151,8 @@ export const MaintenanceDashboard: React.FC = () => {
           firearms={filteredFirearmsForTab2}
           firearmProfilesMap={firearmProfilesMap}
           firearmRoundsMap={firearmRoundsMap}
-          searchQuery={debouncedSearchQuery}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
           onOpenQuickService={handleOpenQuickService}
           onApplyPreset={handleApplyPreset}
           onSaveScheduleItem={handleSaveScheduleItem}
@@ -1131,7 +1178,8 @@ export const MaintenanceDashboard: React.FC = () => {
       {activeTab === 'torque_registry' && (
         <OpticRegistryTab
           firearms={firearms}
-          searchQuery={debouncedSearchQuery}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
           onOpenOpticModal={(firearm, record) => {
             setZeroModalFirearm(firearm);
             setSelectedZeroRecord(record || null);
@@ -1145,7 +1193,10 @@ export const MaintenanceDashboard: React.FC = () => {
         <QuickServiceModal
           isOpen={isQuickServiceOpen}
           onClose={() => setIsQuickServiceOpen(false)}
-          onSuccess={() => loadFirearms()}
+          onSuccess={async () => {
+            await loadFirearms();
+            await refreshData(true);
+          }}
           firearms={firearms}
           initialFirearmId={serviceTargetFirearmId}
           initialTaskId={serviceTargetTaskId}
@@ -1161,7 +1212,10 @@ export const MaintenanceDashboard: React.FC = () => {
             setZeroModalFirearm(null);
             setSelectedZeroRecord(null);
           }}
-          onSuccess={() => loadFirearms()}
+          onSuccess={async () => {
+            await loadFirearms();
+            await refreshData(true);
+          }}
           firearm={zeroModalFirearm}
           existingRecord={selectedZeroRecord}
         />

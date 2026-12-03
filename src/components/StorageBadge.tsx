@@ -2,6 +2,7 @@ import { MapPin } from 'lucide-react';
 import React from 'react';
 import type { StorageLocation } from '../types';
 import { getStorageTypeTheme } from '../utils/StorageSync';
+import { maskValue, usePrivacyMode } from '../utils/themeEngine';
 import { AmmoCanIcon, CabinetIcon, GunCaseIcon, SafeIcon, VehicleVaultIcon } from './CustomIcons';
 
 export const renderStorageIcon = (type: string, size = 14) => {
@@ -34,6 +35,7 @@ export const StorageBadge: React.FC<StorageBadgeProps> = ({
   size = 'sm',
   showUnassigned = true,
 }) => {
+  const privacyMode = usePrivacyMode();
   if (!location) {
     if (!showUnassigned) return null;
     return (
@@ -62,6 +64,7 @@ export const StorageBadge: React.FC<StorageBadgeProps> = ({
   }
 
   const theme = getStorageTypeTheme(location.type);
+  const displayName = maskValue(location.name, 'location', privacyMode);
 
   return (
     <span
@@ -81,7 +84,7 @@ export const StorageBadge: React.FC<StorageBadgeProps> = ({
         transition: 'all 0.15s ease',
       }}
       title={
-        onClick ? `Stored in ${location.name} (Click to manage)` : `Stored in ${location.name}`
+        onClick ? `Stored in ${displayName} (Click to manage)` : `Stored in ${displayName}`
       }
     >
       {renderStorageIcon(location.type, size === 'sm' ? 12 : 14)}
@@ -94,7 +97,7 @@ export const StorageBadge: React.FC<StorageBadgeProps> = ({
           whiteSpace: 'nowrap',
         }}
       >
-        {location.name}
+        {displayName}
       </span>
     </span>
   );

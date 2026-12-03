@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutocompleteInput } from '@/components/AutocompleteInput';
 import { Ammo, Firearm } from '@/types';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface RangeSessionModalProps {
   isOpen: boolean;
@@ -41,13 +42,24 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setSelectedAmmoId('');
+      setRoundsFired(50);
+      setDate(new Date().toISOString().split('T')[0]);
+      setLocation('');
+      setCost('');
+      setNotes('');
+      setShowAllAmmo(false);
+      setError(null);
       loadData();
     }
   }, [isOpen]);
 
+  useEscapeKey(isOpen, onClose, !isSubmitting);
+
   useEffect(() => {
     if (preselectedFirearmId) {
       setSelectedFirearmId(preselectedFirearmId);
+      setSelectedAmmoId('');
     }
   }, [preselectedFirearmId]);
 
@@ -166,7 +178,11 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Firearm & Ammo Section */}
           <div className="form-section-card">
             <div className="form-section-header">
@@ -335,6 +351,8 @@ export const RangeSessionModal: React.FC<RangeSessionModalProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+          </div>
+
           </div>
 
           {/* Modal Footer */}

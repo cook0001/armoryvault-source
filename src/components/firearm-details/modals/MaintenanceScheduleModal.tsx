@@ -2,6 +2,7 @@ import { Wrench, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Firearm } from '../../../types';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 export interface ScheduleFormData {
   id?: string;
@@ -53,11 +54,14 @@ export const MaintenanceScheduleModal: React.FC<MaintenanceScheduleModalProps> =
     }
   }, [isOpen, initialForm]);
 
+  useEscapeKey(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firearm || !scheduleForm.task_name.trim()) return;
+    const rounds = Number(scheduleForm.interval_rounds);
+    if (!firearm || !scheduleForm.task_name.trim() || Number.isNaN(rounds) || rounds <= 0) return;
 
     const totalRounds =
       firearm.logs
@@ -163,11 +167,12 @@ export const MaintenanceScheduleModal: React.FC<MaintenanceScheduleModalProps> =
               step="50"
               className="form-input"
               placeholder="e.g. 3000"
-              value={scheduleForm.interval_rounds}
+              value={(scheduleForm.interval_rounds as any) === '' ? '' : scheduleForm.interval_rounds}
               onChange={(e) =>
                 setScheduleForm({
                   ...scheduleForm,
-                  interval_rounds: parseInt(e.target.value) || 0,
+                  interval_rounds:
+                    e.target.value === '' ? ('' as any) : Number.parseInt(e.target.value, 10) || 0,
                 })
               }
               required

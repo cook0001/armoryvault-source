@@ -55,11 +55,14 @@ describe('currency utils', () => {
       expect(parseCurrencyOrNull(500.25)).toBe(500.25);
     });
 
-    it('returns null for empty / null / undefined', () => {
+    it('returns null for empty / null / undefined / non-numeric strings', () => {
       expect(parseCurrencyOrNull(null)).toBeNull();
       expect(parseCurrencyOrNull(undefined)).toBeNull();
       expect(parseCurrencyOrNull('')).toBeNull();
       expect(parseCurrencyOrNull('   ')).toBeNull();
+      expect(parseCurrencyOrNull('N/A')).toBeNull();
+      expect(parseCurrencyOrNull('-')).toBeNull();
+      expect(parseCurrencyOrNull('$0.00')).toBe(0);
     });
   });
 

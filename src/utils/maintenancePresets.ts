@@ -1247,12 +1247,67 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.straight_pull_bolt;
   }
 
-  // 10. Vintage Box-Magazine Lever Action (Winchester 1895, Savage 99, BLR)
+  // 10. Revolvers (Single Action, Top-Break, DA/SA & Nagant Revolver — checked before vintage rifle patterns)
+  const isNagantRevolver =
+    text.includes('nagant') &&
+    (action.includes('revolver') ||
+      text.includes('revolver') ||
+      text.includes('m1895') ||
+      text.includes('1895') ||
+      caliber.includes('7.62x38'));
+
+  const isDaSaAction =
+    action.includes('da/sa') ||
+    action.includes('double/single') ||
+    action.includes('double action');
+
+  if (
+    ((action.includes('single action') || (/\bsa\b/i.test(action) && !isDaSaAction)) &&
+      (action.includes('revolver') || text.includes('revolver'))) ||
+    text.includes('peacemaker') ||
+    text.includes('single action army') ||
+    text.includes('blackhawk') ||
+    text.includes('super blackhawk') ||
+    text.includes('vaquero') ||
+    text.includes('uberti 1873') ||
+    text.includes('cimarron 1873')
+  ) {
+    return MAINTENANCE_PROFILES.revolver_sa;
+  }
+
+  if (
+    action.includes('top-break') ||
+    action.includes('tip-up') ||
+    text.includes('webley') ||
+    text.includes('schofield') ||
+    text.includes('iver johnson') ||
+    text.includes('top break')
+  ) {
+    return MAINTENANCE_PROFILES.revolver_top_break;
+  }
+
+  if (
+    isNagantRevolver ||
+    action.includes('revolver') ||
+    text.includes('revolver') ||
+    text.includes('python') ||
+    text.includes('686') ||
+    text.includes('gp100') ||
+    text.includes('sp101') ||
+    text.includes('king cobra') ||
+    text.includes('kimber k6s') ||
+    (action.includes('double action') &&
+      (caliber.includes('.357') || caliber.includes('.44') || caliber.includes('.38')))
+  ) {
+    return MAINTENANCE_PROFILES.revolver;
+  }
+
+  // 11. Vintage Box-Magazine Lever Action (Winchester 1895, Savage 99, BLR)
   if (
     (action.includes('box magazine') && action.includes('lever')) ||
-    text.includes('1895') ||
     text.includes('winchester 1895') ||
     text.includes('model 1895') ||
+    text.includes('1895') ||
     text.includes('savage 99') ||
     text.includes('model 99') ||
     text.includes('browning blr')
@@ -1260,7 +1315,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.vintage_box_lever;
   }
 
-  // 11. Vintage Military CRF Bolt Action
+  // 12. Vintage Military CRF Bolt Action
   if (
     text.includes('1903') ||
     text.includes('1903a3') ||
@@ -1275,7 +1330,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     text.includes('no. 4') ||
     text.includes('no. 1 mk') ||
     text.includes('mosin') ||
-    text.includes('nagant') ||
+    (text.includes('nagant') && !isNagantRevolver) ||
     text.includes('arisaka') ||
     text.includes('carcano') ||
     text.includes('m39') ||
@@ -1291,7 +1346,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.vintage_bolt_crf;
   }
 
-  // 12. Tubular Magazine Lever Action
+  // 13. Tubular Magazine Lever Action
   if (
     action.includes('lever') ||
     text.includes('lever action') ||
@@ -1304,7 +1359,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.lever_action;
   }
 
-  // 13. Delayed Blowback (Roller, Radial & Lever)
+  // 14. Delayed Blowback (Roller, Radial & Lever)
   if (
     action.includes('delayed') ||
     text.includes('roller-delayed') ||
@@ -1324,7 +1379,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.semi_roller_delayed;
   }
 
-  // 14. Direct Blowback PCC & Carbine
+  // 15. Direct Blowback PCC & Carbine
   if (
     action.includes('blowback') ||
     text.includes('direct blowback') ||
@@ -1340,7 +1395,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.semi_direct_blowback;
   }
 
-  // 15. Gas Piston Semi-Auto Rifle
+  // 16. Gas Piston Semi-Auto Rifle
   if (
     action.includes('gas piston') ||
     action.includes('piston') ||
@@ -1361,49 +1416,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.semi_piston_rifle;
   }
 
-  // 16. Revolver - Single Action Only (Western Gate Load)
-  if (
-    (action.includes('single action') && action.includes('revolver')) ||
-    text.includes('peacemaker') ||
-    text.includes('single action army') ||
-    text.includes('blackhawk') ||
-    text.includes('super blackhawk') ||
-    text.includes('vaquero') ||
-    text.includes('uberti 1873') ||
-    text.includes('cimarron 1873')
-  ) {
-    return MAINTENANCE_PROFILES.revolver_sa;
-  }
-
-  // 17. Revolver - Top-Break & Tip-Up
-  if (
-    action.includes('top-break') ||
-    action.includes('tip-up') ||
-    text.includes('webley') ||
-    text.includes('schofield') ||
-    text.includes('iver johnson') ||
-    text.includes('top break')
-  ) {
-    return MAINTENANCE_PROFILES.revolver_top_break;
-  }
-
-  // 18. Revolver - Double Action / Single Action & DAO
-  if (
-    action.includes('revolver') ||
-    text.includes('revolver') ||
-    text.includes('python') ||
-    text.includes('686') ||
-    text.includes('gp100') ||
-    text.includes('sp101') ||
-    text.includes('king cobra') ||
-    text.includes('kimber k6s') ||
-    (action.includes('double action') &&
-      (caliber.includes('.357') || caliber.includes('.44') || caliber.includes('.38')))
-  ) {
-    return MAINTENANCE_PROFILES.revolver;
-  }
-
-  // 19. Pump Action (Shotgun & Rifle)
+  // 17. Pump Action (Shotgun & Rifle)
   if (
     action.includes('pump') ||
     action.includes('slide action') ||
@@ -1421,7 +1434,7 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.pump_action;
   }
 
-  // 20. Break Action Double (Over/Under, Side-by-Side, Drilling)
+  // 18. Break Action Double (Over/Under, Side-by-Side, Drilling)
   if (
     action.includes('break') ||
     action.includes('over/under') ||
@@ -1437,13 +1450,9 @@ export function detectFirearmScheduleProfile(firearm: Partial<Firearm>): Mainten
     return MAINTENANCE_PROFILES.break_action;
   }
 
-  // 21. Semi-Auto Shotgun
+  // 19. Semi-Auto Shotgun
   const isShotgunCaliber =
-    caliber.includes('ga') ||
-    caliber.includes('gauge') ||
-    caliber.includes('12') ||
-    caliber.includes('20') ||
-    caliber.includes('.410');
+    /\b(?:10|12|16|20|28|410)\s*(?:ga|gauge)\b|\bgauge\b|\b\.?410(?:\s*bore)?\b/i.test(caliber);
   if (
     ((action.includes('semi') || text.includes('semi-automatic')) && isShotgunCaliber) ||
     text.includes('a300') ||

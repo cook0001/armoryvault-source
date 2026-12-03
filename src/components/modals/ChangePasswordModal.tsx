@@ -11,8 +11,9 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -41,8 +42,17 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingCloseTimer = () => {
+    if (closeTimeoutRef.current !== null) {
+      clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+  };
 
   useEffect(() => {
+    clearPendingCloseTimer();
     if (isOpen) {
       setCurrentPassword('');
       setNewPassword('');
@@ -56,7 +66,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
       setCopiedRecovery(false);
       loadRecoveryCode();
     }
+    return () => clearPendingCloseTimer();
   }, [isOpen]);
+
+  useEscapeKey(isOpen, onClose, !loading);
 
   const loadRecoveryCode = async () => {
     if (window.api && window.api.getRecoveryCode) {
@@ -100,7 +113,9 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
             setRecoveryCode(result.newRecoveryCode);
           } else {
             setSuccess(result.message || 'Master vault password updated successfully!');
-            setTimeout(() => {
+            clearPendingCloseTimer();
+            closeTimeoutRef.current = setTimeout(() => {
+              closeTimeoutRef.current = null;
               onClose();
             }, 1800);
           }
@@ -117,7 +132,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
           setNewGeneratedCode('mock-new-recovery-code-9876543210fedcba9876543210fedcba');
         } else {
           setSuccess('Master password updated (Mock).');
-          setTimeout(() => onClose(), 1500);
+          clearPendingCloseTimer();
+          closeTimeoutRef.current = setTimeout(() => {
+            closeTimeoutRef.current = null;
+            onClose();
+          }, 1500);
         }
       }
     } catch (err: any) {
@@ -227,7 +246,7 @@ INSTRUCTIONS:
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                border: '1px solid var(--accent-badge-border)',
+                border: '1px solid var(--accent-border)',
               }}
             >
               <Key size={20} style={{ color: 'var(--accent)' }} />

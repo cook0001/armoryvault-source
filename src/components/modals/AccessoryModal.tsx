@@ -33,6 +33,7 @@ import {
   getItemStorageLocation,
   saveStorageLocations,
 } from '@/utils/StorageSync';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 import { BeltFormSection } from './accessory-form/BeltFormSection';
 import { HolsterFormSection } from './accessory-form/HolsterFormSection';
 import { LightFormSection } from './accessory-form/LightFormSection';
@@ -94,33 +95,44 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!isOpen) return;
+
     if (window.api && window.api.getStorageLocations) {
       window.api.getStorageLocations().then((locs) => {
         setLocations(locs || []);
         if (editingId) {
           const matched = getItemStorageLocation('accessory', editingId, locs || []);
-          if (matched) setStorageLocationId(matched.id || null);
+          setStorageLocationId(matched?.id ?? null);
+        } else {
+          setStorageLocationId(null);
         }
       });
     }
 
-    if (isOpen) {
-      setUpcInput('');
-      setLookupStatus(null);
-      setSaveToSkuDb(false);
-      if (initialData) {
-        setFormData({ ...defaultFormData, ...initialData });
-      } else {
-        setFormData(defaultFormData);
-      }
-      if (initialUpc) {
-        setUpcInput(initialUpc);
-        if (!initialData || !initialData.manufacturer) {
-          lookupUPC(initialUpc);
-        }
+    setUpcInput('');
+    setLookupStatus(null);
+    setSaveToSkuDb(false);
+    if (!editingId) {
+      setStorageLocationId(null);
+    }
+    if (initialData) {
+      setFormData({
+        ...defaultFormData,
+        ...initialData,
+        mounts: (initialData.mounts || []).map((m) => ({ ...m })),
+      });
+    } else {
+      setFormData({ ...defaultFormData, mounts: [] });
+    }
+    if (initialUpc) {
+      setUpcInput(initialUpc);
+      if (!initialData || !initialData.manufacturer) {
+        lookupUPC(initialUpc);
       }
     }
   }, [isOpen, initialData, initialUpc, editingId]);
+
+  useEscapeKey(isOpen, onClose);
 
   const lookupUPC = async (upc: string) => {
     if (!upc || !window.api) return;
@@ -154,8 +166,9 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
 
       if (window.api && window.api.lookupUPC) {
         const result = await window.api.lookupUPC(upc);
-        if (result && (result.title || result.description)) {
-          const parsed = parseBarcodeData(result);
+        const item = result?.items?.[0] || (result?.title || result?.description ? result : null);
+        if (item && (item.title || item.description)) {
+          const parsed = parseBarcodeData(item);
 
           if (parsed.category === 'ammo') {
             if (
@@ -619,8 +632,9 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
                       name={`mount-${index}`}
                       value={String(mount.firearmId)}
                       onChange={(e) => {
-                        const newMounts = [...(formData.mounts || [])];
-                        newMounts[index].firearmId = Number(e.target.value);
+                        const newMounts = (formData.mounts || []).map((m, i) =>
+                          i === index ? { ...m, firearmId: Number(e.target.value) } : { ...m }
+                        );
                         setFormData((prev) => ({ ...prev, mounts: newMounts }));
                       }}
                       options={[
@@ -642,9 +656,10 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
                       className="form-input"
                       value={mount.quantity === undefined ? '' : mount.quantity}
                       onChange={(e) => {
-                        const newMounts = [...(formData.mounts || [])];
-                        newMounts[index].quantity =
-                          e.target.value === '' ? ('' as any) : Number(e.target.value);
+                        const qty = e.target.value === '' ? ('' as any) : Number(e.target.value);
+                        const newMounts = (formData.mounts || []).map((m, i) =>
+                          i === index ? { ...m, quantity: qty } : { ...m }
+                        );
                         setFormData((prev) => ({ ...prev, mounts: newMounts }));
                       }}
                     />
@@ -656,8 +671,9 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
                       type="button"
                       className="btn-danger"
                       onClick={() => {
-                        const newMounts = [...(formData.mounts || [])];
-                        newMounts.splice(index, 1);
+                        const newMounts = (formData.mounts || [])
+                          .filter((_, i) => i !== index)
+                          .map((m) => ({ ...m }));
                         setFormData((prev) => ({ ...prev, mounts: newMounts }));
                       }}
                     >

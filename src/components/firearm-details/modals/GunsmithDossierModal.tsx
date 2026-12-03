@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Accessory, Firearm } from '../../../types';
 import { formatCurrency } from '../../../utils/currency';
 import { getLocalImageUrl } from '../../../utils/imageUrl';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 interface GunsmithDossierModalProps {
   isOpen: boolean;
@@ -18,6 +19,8 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
   firearm,
   attachedAccessories,
 }) => {
+  useEscapeKey(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const totalRounds =
@@ -377,7 +380,16 @@ export const GunsmithDossierModal: React.FC<GunsmithDossierModalProps> = ({
                       0,
                       totalRounds - (s.last_performed_rounds || 0)
                     );
-                    const isDue = roundsSinceLast >= s.interval_rounds;
+                    const lastDateMs = s.last_performed_date
+                      ? new Date(s.last_performed_date).getTime()
+                      : NaN;
+                    const daysSinceLast = !Number.isNaN(lastDateMs)
+                      ? Math.max(0, Math.floor((Date.now() - lastDateMs) / (1000 * 60 * 60 * 24)))
+                      : 0;
+                    const isDateDue =
+                      Boolean(s.interval_days && s.last_performed_date && !Number.isNaN(lastDateMs)) &&
+                      daysSinceLast >= (s.interval_days || 0);
+                    const isDue = roundsSinceLast >= s.interval_rounds || isDateDue;
                     return (
                       <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
                         <td style={{ padding: '0.4rem' }}>

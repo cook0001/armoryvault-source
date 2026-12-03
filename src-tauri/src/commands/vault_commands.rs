@@ -84,24 +84,37 @@ pub fn merge_legacy_v2_v3_into_conn(
     legacy_path: &Path,
     legacy_secret: &str,
     use_recovery_code: bool,
+    preserve_ids: bool,
 ) -> Result<(), String> {
     let (main_json, legacy_mk) =
         VaultCrypto::decrypt_legacy_v2_v3_file(legacy_path, legacy_secret, use_recovery_code)?;
     let main_val: Value = serde_json::from_str(&main_json)
         .map_err(|e| format!("Invalid legacy vault JSON: {}", e))?;
-    Database::import_json(conn, &main_val)?;
+    if preserve_ids {
+        Database::import_json(conn, &main_val)?;
+    } else {
+        Database::import_json_merge(conn, &main_val)?;
+    }
 
     if let Some(parent) = legacy_path.parent() {
         let act_path = parent.join("activity_log.enc");
         if let Ok(Some(act_json)) = VaultCrypto::decrypt_legacy_sidecar(&act_path, &legacy_mk) {
             if let Ok(act_val) = serde_json::from_str::<Value>(&act_json) {
-                let _ = Database::import_json(conn, &act_val);
+                if preserve_ids {
+                    let _ = Database::import_json(conn, &act_val);
+                } else {
+                    let _ = Database::import_json_merge(conn, &act_val);
+                }
             }
         }
         let sku_path = parent.join("skus_database.enc");
         if let Ok(Some(sku_json)) = VaultCrypto::decrypt_legacy_sidecar(&sku_path, &legacy_mk) {
             if let Ok(sku_val) = serde_json::from_str::<Value>(&sku_json) {
-                let _ = Database::import_json(conn, &sku_val);
+                if preserve_ids {
+                    let _ = Database::import_json(conn, &sku_val);
+                } else {
+                    let _ = Database::import_json_merge(conn, &sku_val);
+                }
             }
         }
     }
@@ -163,7 +176,7 @@ pub fn migrate_legacy_vault(
         .map_err(|e| format!("Failed to create in-memory database: {}", e))?;
     Database::init(&conn).map_err(|e| format!("Failed to initialize database schema: {}", e))?;
 
-    merge_legacy_v2_v3_into_conn(&mut conn, &legacy_path, &legacy_secret, use_recovery_code)?;
+    merge_legacy_v2_v3_into_conn(&mut conn, &legacy_path, &legacy_secret, use_recovery_code, true)?;
     let v4_json = InventoryStore::export_vault_json(&conn)?;
 
     let recovery_code = {
@@ -207,8 +220,70 @@ pub fn import_legacy_vault_file(
     }
 
     state.with_db_mut(|conn| {
-        merge_legacy_v2_v3_into_conn(conn, &path, &legacy_secret, use_recovery_code)
+        merge_legacy_v2_v3_into_conn(conn, &path, &legacy_secret, use_recovery_code, false)
     })?;
+
+    // If the legacy file came from a `.restore_stage_*` archive inside app_data,
+    // encrypt any sibling photos/ or documents/ into the active vault media dirs and clean up staging.
+    let app_data = AppPaths::get_app_data_dir();
+    if let (Ok(canon_path), Ok(canon_app)) =
+        (std::fs::canonicalize(&path), std::fs::canonicalize(&app_data))
+    {
+        if canon_path.starts_with(&canon_app) {
+            let mut stage_dir: Option<PathBuf> = None;
+            let mut cur = canon_path.parent();
+            while let Some(dir) = cur {
+                if dir
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(".restore_stage_"))
+                {
+                    stage_dir = Some(dir.to_path_buf());
+                    break;
+                }
+                if dir == canon_app {
+                    break;
+                }
+                cur = dir.parent();
+            }
+
+            if let Some(staged_root) = stage_dir {
+                if let Ok(vault) = state.vault.lock() {
+                    if !vault.is_locked() {
+                        let legacy_root = canon_path.parent().unwrap_or(&staged_root);
+                        for (sub, is_photo) in [("photos", true), ("documents", false)] {
+                            let pref = legacy_root.join(sub);
+                            let src_sub = if pref.is_dir() {
+                                pref
+                            } else {
+                                staged_root.join(sub)
+                            };
+                            if src_sub.is_dir() {
+                                if let Ok(entries) = std::fs::read_dir(&src_sub) {
+                                    for entry in entries.flatten() {
+                                        let ep = entry.path();
+                                        if ep.is_file() {
+                                            if let Some(fname) = ep.file_name().and_then(|n| n.to_str()) {
+                                                if let Ok(bytes) = std::fs::read(&ep) {
+                                                    if is_photo {
+                                                        let _ = MediaManager::save_photo_bytes(&vault, &bytes, fname);
+                                                    } else {
+                                                        let _ = MediaManager::save_document_bytes(&vault, &bytes, fname);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let _ = std::fs::remove_dir_all(&staged_root);
+            }
+        }
+    }
+
     state.flush_vault()?;
 
     Ok(json!({
@@ -227,7 +302,12 @@ pub fn unlock_vault(password: String, state: State<AppState>) -> Result<bool, St
     };
 
     let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-    initialize_unlocked_state(&mut db_guard, &decrypted_json)?;
+    if let Err(e) = initialize_unlocked_state(&mut db_guard, &decrypted_json) {
+        if let Ok(mut vault) = state.vault.lock() {
+            vault.lock();
+        }
+        return Err(e);
+    }
     Ok(true)
 }
 
@@ -241,7 +321,12 @@ pub fn unlock_with_recovery_code(code: String, state: State<AppState>) -> Result
     };
 
     let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
-    initialize_unlocked_state(&mut db_guard, &decrypted_json)?;
+    if let Err(e) = initialize_unlocked_state(&mut db_guard, &decrypted_json) {
+        if let Ok(mut vault) = state.vault.lock() {
+            vault.lock();
+        }
+        return Err(e);
+    }
     Ok(true)
 }
 
@@ -253,6 +338,9 @@ pub fn change_password(
     state: State<AppState>,
 ) -> Result<Value, String> {
     let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+    if vault.is_locked() {
+        return Err("Vault must be unlocked first".to_string());
+    }
     let new_code = vault.change_password(
         &current_password,
         &new_password,
@@ -270,6 +358,9 @@ pub fn regenerate_recovery_key(
     state: State<AppState>,
 ) -> Result<Value, String> {
     let mut vault = state.vault.lock().map_err(|e| e.to_string())?;
+    if vault.is_locked() {
+        return Err("Vault must be unlocked first".to_string());
+    }
     let new_code = vault.regenerate_recovery_key(&current_password)?;
     Ok(json!({
         "success": true,

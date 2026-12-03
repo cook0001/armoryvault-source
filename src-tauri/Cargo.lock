@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "armoryvault_desktop_tauri"
-version = "4.0.1"
+version = "4.0.2"
 dependencies = [
  "aes-gcm",
  "argon2",

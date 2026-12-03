@@ -30,28 +30,6 @@ pub fn save_base64_document(
 }
 
 #[tauri::command]
-pub fn save_photo(
-    source_path: String,
-    filename: String,
-    state: State<AppState>,
-) -> Result<String, String> {
-    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
-    let vault = state.vault.lock().map_err(|e| e.to_string())?;
-    MediaManager::save_photo_bytes(&vault, &bytes, &filename)
-}
-
-#[tauri::command]
-pub fn save_document(
-    source_path: String,
-    filename: String,
-    state: State<AppState>,
-) -> Result<String, String> {
-    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
-    let vault = state.vault.lock().map_err(|e| e.to_string())?;
-    MediaManager::save_document_bytes(&vault, &bytes, &filename)
-}
-
-#[tauri::command]
 pub fn get_backup_folder() -> Option<String> {
     let config_path = AppPaths::get_app_data_dir().join("config.json");
     if let Ok(content) = std::fs::read_to_string(config_path) {
@@ -216,6 +194,75 @@ pub fn create_zip_backup() -> Result<Value, String> {
     create_zip_backup_from_dir(&AppPaths::get_app_data_dir(), &zip_path)
 }
 
+struct RestoreStageGuard(Option<PathBuf>);
+
+impl RestoreStageGuard {
+    fn new(path: PathBuf) -> Self {
+        Self(Some(path))
+    }
+
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for RestoreStageGuard {
+    fn drop(&mut self) {
+        if let Some(ref dir) = self.0 {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn copy_file_private(src: &Path, dst: &Path) -> Result<(), String> {
+    if let (Ok(c_src), Ok(c_dst)) = (std::fs::canonicalize(src), std::fs::canonicalize(dst)) {
+        if c_src == c_dst {
+            return Err("Selected backup file is already the active vault file".to_string());
+        }
+    }
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp_name = format!(
+        "{}.restore_tmp.{}",
+        dst.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
+        rand::random::<u32>()
+    );
+    let tmp_path = dst.with_file_name(tmp_name);
+    let data = std::fs::read(src).map_err(|e| format!("Failed reading backup file: {}", e))?;
+    std::fs::write(&tmp_path, data).map_err(|e| format!("Failed writing restore temp file: {}", e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp_path, dst).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp_path);
+        format!("Failed committing restored file: {}", e)
+    })?;
+    Ok(())
+}
+
+fn copy_dir_files_recursive_sanitized(src_dir: &Path, dst_dir: &Path) -> Result<(), String> {
+    if !src_dir.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(src_dir).map_err(|e| e.to_string())?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            copy_dir_files_recursive_sanitized(&path, dst_dir)?;
+        } else if path.is_file() {
+            if let Some(name) = entry.file_name().to_str() {
+                if let Ok(safe) = AppPaths::sanitize_filename(name) {
+                    copy_file_private(&path, &dst_dir.join(safe))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn restore_backup_from_path_in_dir(
     state: &AppState,
     app_data: &Path,
@@ -232,13 +279,20 @@ pub fn restore_backup_from_path_in_dir(
 
     if ext == "enc" {
         if VaultCrypto::is_v4_file(backup_path) {
+            if let (Ok(c_src), Ok(c_dst)) =
+                (std::fs::canonicalize(backup_path), std::fs::canonicalize(&v4_path))
+            {
+                if c_src == c_dst {
+                    return Err("Selected file is already the active vault file".to_string());
+                }
+            }
             if v4_path.exists() {
-                let _ = std::fs::copy(
+                let _ = copy_file_private(
                     &v4_path,
-                    app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
+                    &app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
                 );
             }
-            std::fs::copy(backup_path, &v4_path).map_err(|e| e.to_string())?;
+            copy_file_private(backup_path, &v4_path)?;
 
             let unlocked_json = {
                 let mut vault_guard = state.vault.lock().map_err(|e| e.to_string())?;
@@ -247,6 +301,7 @@ pub fn restore_backup_from_path_in_dir(
                         Ok(json_str) => Some(json_str),
                         Err(_) => {
                             vault_guard.lock();
+                            AppPaths::clear_temp_view_dir();
                             None
                         }
                     }
@@ -269,6 +324,7 @@ pub fn restore_backup_from_path_in_dir(
 
             let mut db_guard = state.db.lock().map_err(|e| e.to_string())?;
             *db_guard = None;
+            AppPaths::clear_temp_view_dir();
             return Ok(json!({
                 "success": true,
                 "requiresRelogin": true,
@@ -292,18 +348,26 @@ pub fn restore_backup_from_path_in_dir(
     }
 
     if ext == "zip" {
+        const MAX_ZIP_ENTRIES: usize = 10_000;
+        const MAX_ZIP_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+
         let file = std::fs::File::open(backup_path).map_err(|e| e.to_string())?;
         let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        if archive.len() > MAX_ZIP_ENTRIES {
+            return Err("Backup archive exceeds maximum supported entry count".to_string());
+        }
 
         // Extract into a staging directory first to validate contents before touching active vault.
         let staging_dir = app_data.join(format!(".restore_stage_{}", timestamp));
         std::fs::create_dir_all(&staging_dir).map_err(|e| e.to_string())?;
+        let mut stage_guard = RestoreStageGuard::new(staging_dir.clone());
 
         let mut found_v4: Option<PathBuf> = None;
         let mut found_legacy: Option<PathBuf> = None;
+        let mut total_bytes: u64 = 0;
 
         for i in 0..archive.len() {
-            let mut item = archive.by_index(i).map_err(|e| e.to_string())?;
+            let item = archive.by_index(i).map_err(|e| e.to_string())?;
             let Some(enclosed) = item.enclosed_name().map(|p| p.to_owned()) else {
                 continue;
             };
@@ -314,14 +378,20 @@ pub fn restore_backup_from_path_in_dir(
                 if let Some(parent) = outpath.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
+                let remaining = MAX_ZIP_TOTAL_BYTES.saturating_sub(total_bytes);
+                let mut limited = std::io::Read::take(item, remaining + 1);
                 let mut outfile = std::fs::File::create(&outpath).map_err(|e| e.to_string())?;
-                std::io::copy(&mut item, &mut outfile).map_err(|e| e.to_string())?;
+                let written = std::io::copy(&mut limited, &mut outfile).map_err(|e| e.to_string())?;
+                total_bytes = total_bytes.saturating_add(written);
+                if total_bytes > MAX_ZIP_TOTAL_BYTES {
+                    return Err("Backup archive exceeds maximum uncompressed size limit".to_string());
+                }
 
                 let lower = enclosed.to_string_lossy().to_lowercase();
-                if lower.ends_with(".v4.enc") || VaultCrypto::is_v4_file(&outpath) {
+                if lower.ends_with(".v4.enc") && VaultCrypto::is_v4_file(&outpath) {
                     found_v4 = Some(outpath);
-                } else if lower.ends_with("firearms_inventory.enc")
-                    || (lower.ends_with(".enc") && VaultCrypto::is_legacy_v2_v3_file(&outpath))
+                } else if (lower.ends_with("firearms_inventory.enc") || lower.ends_with(".enc"))
+                    && VaultCrypto::is_legacy_v2_v3_file(&outpath)
                 {
                     found_legacy = Some(outpath);
                 }
@@ -330,34 +400,26 @@ pub fn restore_backup_from_path_in_dir(
 
         if let Some(v4_staged) = found_v4 {
             if v4_path.exists() {
-                let _ = std::fs::copy(
+                let _ = copy_file_private(
                     &v4_path,
-                    app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
+                    &app_data.join(format!("armoryvault_pre_restore_{}.v4.enc.bak", timestamp)),
                 );
             }
-            std::fs::copy(&v4_staged, &v4_path).map_err(|e| e.to_string())?;
+            copy_file_private(&v4_staged, &v4_path)?;
 
-            // Copy staged photos/ and documents/ if present.
+            // Copy staged photos/ and documents/ relative to the staged vault root (or staging_dir).
+            let media_root = v4_staged.parent().unwrap_or(&staging_dir);
             for sub in ["photos", "documents"] {
-                let src_sub = staging_dir.join(sub);
+                let preferred = media_root.join(sub);
+                let src_sub = if preferred.is_dir() {
+                    preferred
+                } else {
+                    staging_dir.join(sub)
+                };
                 if src_sub.is_dir() {
-                    let dst_sub = app_data.join(sub);
-                    let _ = std::fs::create_dir_all(&dst_sub);
-                    if let Ok(entries) = std::fs::read_dir(&src_sub) {
-                        for entry in entries.flatten() {
-                            if entry.path().is_file() {
-                                if let Some(name) = entry.file_name().to_str() {
-                                    if let Ok(safe) = AppPaths::sanitize_filename(name) {
-                                        let _ = std::fs::copy(entry.path(), dst_sub.join(safe));
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    copy_dir_files_recursive_sanitized(&src_sub, &app_data.join(sub))?;
                 }
             }
-
-            let _ = std::fs::remove_dir_all(&staging_dir);
 
             // Force clean re-unlock so the restored vault's keys & media stay consistent.
             if let Ok(mut db_guard) = state.db.lock() {
@@ -366,6 +428,7 @@ pub fn restore_backup_from_path_in_dir(
             if let Ok(mut vault_guard) = state.vault.lock() {
                 vault_guard.lock();
             }
+            AppPaths::clear_temp_view_dir();
             return Ok(json!({
                 "success": true,
                 "requiresRelogin": true,
@@ -376,6 +439,7 @@ pub fn restore_backup_from_path_in_dir(
         }
 
         if let Some(legacy_staged) = found_legacy {
+            stage_guard.disarm();
             return Ok(json!({
                 "success": false,
                 "requiresLegacyPassword": true,
@@ -385,7 +449,6 @@ pub fn restore_backup_from_path_in_dir(
             }));
         }
 
-        let _ = std::fs::remove_dir_all(&staging_dir);
         return Err("Backup archive does not contain a recognized ArmoryVault vault file".to_string());
     }
 
@@ -411,7 +474,7 @@ pub fn restore_backup_from_path_in_dir(
         let content = std::fs::read_to_string(backup_path).map_err(|e| e.to_string())?;
         let val: Value =
             serde_json::from_str(&content).map_err(|e| format!("Invalid JSON file: {}", e))?;
-        state.with_db_mut(|conn| Database::import_json(conn, &val))?;
+        state.with_db_mut(|conn| Database::import_json_merge(conn, &val))?;
         state.flush_vault()?;
         return Ok(json!({
             "success": true,
@@ -479,6 +542,9 @@ pub fn select_and_save_photo(state: State<AppState>) -> Result<Option<Vec<String
     };
 
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
+    if vault.is_locked() {
+        return Err("Vault is locked".to_string());
+    }
     let mut saved_paths = Vec::new();
 
     for src in files {
@@ -493,11 +559,9 @@ pub fn select_and_save_photo(state: State<AppState>) -> Result<Option<Vec<String
             rand::random::<u32>(),
             ext
         );
-        if let Ok(bytes) = std::fs::read(&src) {
-            if let Ok(saved) = MediaManager::save_photo_bytes(&vault, &bytes, &filename) {
-                saved_paths.push(saved);
-            }
-        }
+        let bytes = std::fs::read(&src).map_err(|e| format!("Failed reading photo: {}", e))?;
+        let saved = MediaManager::save_photo_bytes(&vault, &bytes, &filename)?;
+        saved_paths.push(saved);
     }
 
     if saved_paths.is_empty() {
@@ -632,8 +696,7 @@ pub fn open_external_file(
     app_handle: AppHandle,
     state: State<AppState>,
 ) -> Result<(), String> {
-    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
-    let requested = PathBuf::from(clean);
+    let requested = AppPaths::normalize_media_path(&file_path);
 
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
     if vault.is_locked() {
@@ -641,11 +704,14 @@ pub fn open_external_file(
     }
 
     let (bytes, logical) = MediaManager::read_media_bytes(&vault, &requested)?;
+    if !MediaManager::is_allowed_open_extension(&logical) {
+        return Err("Unsupported or disallowed file extension for external preview".to_string());
+    }
     let safe_name = logical
         .file_name()
         .and_then(|n| n.to_str())
         .and_then(|n| AppPaths::sanitize_filename(n).ok())
-        .unwrap_or_else(|| "attachment.bin".to_string());
+        .ok_or_else(|| "Invalid attachment filename".to_string())?;
 
     let temp_path = AppPaths::get_temp_view_dir().join(safe_name);
     std::fs::write(&temp_path, bytes).map_err(|e| format!("Failed preparing preview file: {}", e))?;
@@ -676,9 +742,9 @@ pub fn open_url(url: String, app_handle: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn read_file_base64(file_path: String, state: State<AppState>) -> Result<Option<String>, String> {
-    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
+    let requested = AppPaths::normalize_media_path(&file_path);
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
-    let (bytes, _) = MediaManager::read_media_bytes(&vault, Path::new(clean))?;
+    let (bytes, _) = MediaManager::read_media_bytes(&vault, &requested)?;
     Ok(Some(base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
         bytes,
@@ -687,9 +753,9 @@ pub fn read_file_base64(file_path: String, state: State<AppState>) -> Result<Opt
 
 #[tauri::command]
 pub fn read_file_buffer(file_path: String, state: State<AppState>) -> Result<Option<Vec<u8>>, String> {
-    let clean = file_path.strip_prefix("file://").unwrap_or(&file_path);
+    let requested = AppPaths::normalize_media_path(&file_path);
     let vault = state.vault.lock().map_err(|e| e.to_string())?;
-    let (bytes, _) = MediaManager::read_media_bytes(&vault, Path::new(clean))?;
+    let (bytes, _) = MediaManager::read_media_bytes(&vault, &requested)?;
     Ok(Some(bytes))
 }
 

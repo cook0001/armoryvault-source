@@ -62,7 +62,7 @@ export function generateSku(category: SkuCategory, details?: any): string {
     }
     case 'accessory':
     default: {
-      const cat = (details?.category || details?.type || 'ACC')
+      const cat = (details?.category || details?.accessoryType || details?.type || 'ACC')
         .replace(/[^a-zA-Z0-9]/g, '')
         .toUpperCase()
         .slice(0, 8);
@@ -107,7 +107,15 @@ export async function ensureItemSku(
         caliber: item.caliber,
         grain: item.grain,
         bulletType: item.bullet_type || item.bulletType,
-        componentType: item.type || item.componentType,
+        ...(category === 'component'
+          ? { componentType: item.type || item.componentType }
+          : {}),
+        ...(category === 'accessory'
+          ? {
+              accessoryType: item.type || item.accessoryType,
+              model: item.model,
+            }
+          : {}),
         quantity: item.count || item.quantity,
       };
 

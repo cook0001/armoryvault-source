@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { renderStorageIcon } from '@/components/StorageBadge';
 import { StorageLocation } from '@/types';
 import { getStorageCapacityUtilization } from '@/utils/StorageSync';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface StorageLocationQRModalProps {
   isOpen: boolean;
@@ -33,17 +34,7 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
     }
   }, [isOpen, location]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   const generateQR = async () => {
     if (!location) return;
@@ -71,18 +62,23 @@ export const StorageLocationQRModal: React.FC<StorageLocationQRModalProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleSaveImage = () => {
+  const handleSaveImage = async () => {
     if (!qrDataUrl || !location) return;
-    if (window.api && window.api.saveQRImage) {
-      window.api.saveQRImage({
-        itemName: `${location.name.replace(/[^a-z0-9]/gi, '_')}_Storage_QR`,
-        qrDataUrl,
-      });
-    } else {
-      const a = document.createElement('a');
-      a.href = qrDataUrl;
-      a.download = `${location.name.replace(/[^a-z0-9]/gi, '_')}_Storage_QR.png`;
-      a.click();
+    try {
+      if (window.api && window.api.saveQRImage) {
+        await window.api.saveQRImage({
+          itemName: `${location.name.replace(/[^a-z0-9]/gi, '_')}_Storage_QR`,
+          qrDataUrl,
+        });
+      } else {
+        const a = document.createElement('a');
+        a.href = qrDataUrl;
+        a.download = `${location.name.replace(/[^a-z0-9]/gi, '_')}_Storage_QR.png`;
+        a.click();
+      }
+    } catch (err: any) {
+      console.error('Failed to save QR image:', err);
+      alert(`Failed to save QR image: ${err?.message || 'Unknown error'}`);
     }
   };
 

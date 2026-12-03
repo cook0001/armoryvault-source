@@ -9,6 +9,7 @@ import {
   VehicleVaultIcon,
 } from '@/components/CustomIcons';
 import type { StorageLocation } from '../../../types';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 
 export interface StorageLocationFormModalProps {
   isOpen: boolean;
@@ -52,7 +53,13 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
     }
   }, [isOpen, editingLocation, defaultType]);
 
+  useEscapeKey(isOpen, onClose);
+
   if (!isOpen) return null;
+
+  const effectiveCapacityMode =
+    form.capacityMode ||
+    (form.type === 'AmmoCan' ? 'ammo' : form.type === 'Other' ? 'all' : 'firearms');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +99,11 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Storage Type Segmented Selector */}
           <div className="form-section-card">
             <div className="form-section-header">
@@ -142,10 +153,7 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
                 <label>Capacity Tracking Mode</label>
                 <select
                   className="form-input"
-                  value={
-                    form.capacityMode ||
-                    (form.type === 'AmmoCan' ? 'ammo' : form.type === 'Other' ? 'all' : 'firearms')
-                  }
+                  value={effectiveCapacityMode}
                   onChange={(e) =>
                     setForm((f) => ({
                       ...f,
@@ -158,9 +166,9 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
                   <option value="all">All Stored Items Combined (Firearms + Accs + Ammo)</option>
                 </select>
                 <span className="form-hint">
-                  {form.capacityMode === 'all'
+                  {effectiveCapacityMode === 'all'
                     ? 'Counts all stored firearms, accessories, ammo, and powder canisters.'
-                    : form.capacityMode === 'ammo' || form.type === 'AmmoCan'
+                    : effectiveCapacityMode === 'ammo'
                       ? 'Counts only ammunition lots/boxes towards the storage limit.'
                       : 'Counts only firearms towards the capacity limit.'}
                 </span>
@@ -182,9 +190,9 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
                     }))
                   }
                   placeholder={
-                    form.capacityMode === 'ammo' || form.type === 'AmmoCan'
+                    effectiveCapacityMode === 'ammo'
                       ? 'e.g. 10 (Ammo Boxes)'
-                      : form.capacityMode === 'all'
+                      : effectiveCapacityMode === 'all'
                         ? 'e.g. 50 (Total Items)'
                         : 'e.g. 24 (Gun Slots)'
                   }
@@ -201,6 +209,7 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
                 />
               </div>
             </div>
+          </div>
           </div>
 
           <div className="modal-footer">

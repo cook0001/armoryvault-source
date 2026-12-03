@@ -66,7 +66,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
     try {
       if (window.api?.getActivityLog) {
         const data = await window.api.getActivityLog();
-        setLogs(Array.isArray(data) ? [...data].reverse() : []);
+        setLogs(Array.isArray(data) ? data : []);
       }
     } catch (e) {
       console.error('Failed to load activity logs:', e);
@@ -205,7 +205,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({ isOpen, onCl
               </p>
             </div>
           </div>
-          <button className="btn-close" onClick={onClose} title="Close">
+          <button type="button" className="btn-icon" onClick={onClose} title="Close">
             <X size={18} />
           </button>
         </div>

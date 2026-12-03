@@ -182,8 +182,11 @@ export const parseBarcodeData = (item: any, ammoList: Ammo[] = []): ParsedBarcod
       if (high / low > 4) foundCost = parseFloat(high.toFixed(2));
       else foundCost = parseFloat(((high + low) / 2).toFixed(2));
     }
-  } else if (!foundCost && item.lowest_recorded_price && item.lowest_recorded_price > 0) {
-    foundCost = parseFloat(item.lowest_recorded_price.toFixed(2));
+  } else if (!foundCost && item.lowest_recorded_price) {
+    const low = parseFloat(item.lowest_recorded_price);
+    if (!isNaN(low) && low > 0) {
+      foundCost = parseFloat(low.toFixed(2));
+    }
   }
 
   // Detect Category using Heuristics

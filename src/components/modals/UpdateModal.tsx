@@ -3,6 +3,7 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { AlertCircle, CheckCircle, Download, Loader2, RefreshCw, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface UpdateModalProps {
   isOpen: boolean;
@@ -47,6 +48,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     }
   }, [isOpen, autoCheckOnOpen, checkForUpdates]);
 
+  const isDownloading = status === 'downloading';
+  useEscapeKey(isOpen, onClose, !isDownloading);
+
   const handleInstall = async () => {
     if (!updateInfo) return;
     setStatus('downloading');
@@ -87,7 +91,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     downloadTotal > 0 ? Math.min(100, Math.round((downloadProgress / downloadTotal) * 100)) : 0;
 
   return createPortal(
-    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      className="modal-overlay"
+      onClick={() => {
+        if (!isDownloading) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
       <div
         className="modal-container modal-container-md"
         onClick={(e) => e.stopPropagation()}
@@ -102,7 +113,15 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               <p className="modal-subtitle">Signed GitHub Releases update check</p>
             </div>
           </div>
-          <button type="button" className="btn-icon" onClick={onClose} title="Close">
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={() => {
+              if (!isDownloading) onClose();
+            }}
+            disabled={isDownloading}
+            title={isDownloading ? 'Download in progress' : 'Close'}
+          >
             <X size={20} />
           </button>
         </div>

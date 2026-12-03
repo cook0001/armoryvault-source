@@ -12,6 +12,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Ammo, Firearm, MaintenanceLog } from '../../../types';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 import { AutocompleteInput } from '../../AutocompleteInput';
 
 interface FirearmLogModalProps {
@@ -81,9 +82,11 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
     cost: '' as any,
     image_path: '',
   });
+  const [selectedAmmoId, setSelectedAmmoId] = useState<number | null>(null);
 
   useEffect(() => {
     if (isOpen) {
+      setSelectedAmmoId(null);
       if (initialLogForm) {
         setLogForm(initialLogForm);
       } else {
@@ -104,6 +107,8 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
     }
   }, [isOpen, initialLogForm]);
 
+  useEscapeKey(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleLogImage = async () => {
@@ -117,37 +122,51 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizeNum = (val: unknown): number | undefined => {
+      if (val === '' || val === null || val === undefined) return undefined;
+      const parsed = Number(val);
+      return Number.isNaN(parsed) ? undefined : parsed;
+    };
+    const normalizedEntry: Partial<MaintenanceLog> = {
+      ...logForm,
+      rounds_fired: normalizeNum(logForm.rounds_fired),
+      malfunctions: normalizeNum(logForm.malfunctions),
+      cost: normalizeNum(logForm.cost),
+    };
+
     let updatedLogs: MaintenanceLog[] = [];
     if (editingLogId) {
       updatedLogs =
         firearm.logs?.map((l) =>
-          l.id === editingLogId ? ({ ...logForm, id: editingLogId } as MaintenanceLog) : l
+          l.id === editingLogId ? ({ ...normalizedEntry, id: editingLogId } as MaintenanceLog) : l
         ) || [];
     } else {
-      const newLog = { ...logForm, id: Date.now() } as MaintenanceLog;
+      const newLog = { ...normalizedEntry, id: Date.now() } as MaintenanceLog;
       updatedLogs = [...(firearm.logs || []), newLog];
     }
-    const updated = { ...firearm, logs: updatedLogs };
+    const recomputedRounds = updatedLogs
+      .filter((l) => l.type === 'Range')
+      .reduce((sum, l) => sum + (Number(l.rounds_fired) || 0), 0);
+    const updated = { ...firearm, logs: updatedLogs, round_count: recomputedRounds };
     await window.api.updateFirearm(firearm.id!, updated);
 
-    if (
-      !editingLogId &&
-      logForm.type === 'Range' &&
-      logForm.rounds_fired &&
-      logForm.rounds_fired > 0 &&
-      logForm.ammo_used
-    ) {
+    const firedRounds = normalizedEntry.rounds_fired || 0;
+    if (!editingLogId && logForm.type === 'Range' && firedRounds > 0 && logForm.ammo_used) {
       const allAmmo = await window.api.getAmmo();
-      const matched = allAmmo.find((a: Ammo) => getAmmoString(a) === logForm.ammo_used);
+      const matched =
+        (selectedAmmoId !== null
+          ? allAmmo.find((a: Ammo) => a.id === selectedAmmoId && getAmmoString(a) === logForm.ammo_used)
+          : undefined) ||
+        allAmmo.find((a: Ammo) => getAmmoString(a) === logForm.ammo_used);
 
       if (matched) {
-        if (matched.count >= logForm.rounds_fired) {
-          matched.count -= logForm.rounds_fired;
+        if (matched.count >= firedRounds) {
+          matched.count -= firedRounds;
           await window.api.updateAmmo(matched.id!, matched);
-          alert(`Smart Ammo Tracker: Deducted ${logForm.rounds_fired} rounds from your inventory.`);
+          alert(`Smart Ammo Tracker: Deducted ${firedRounds} rounds from your inventory.`);
         } else {
           alert(
-            `Smart Ammo Tracker: Not enough inventory to deduct ${logForm.rounds_fired} rounds! Log saved without deducting.`
+            `Smart Ammo Tracker: Not enough inventory to deduct ${firedRounds} rounds! Log saved without deducting.`
           );
         }
       }
@@ -181,7 +200,11 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
         </div>
 
         {/* Body Form */}
-        <form onSubmit={handleSubmit} className="modal-body flex flex-col gap-4">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body flex flex-col gap-4" style={{ flex: 1, minHeight: 0 }}>
           {/* Service / Log Type Segmented Selector */}
           <div className="form-type-selector">
             {LOG_TYPES.map(({ type, label, icon: Icon }) => (
@@ -284,7 +307,16 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
                   <AutocompleteInput
                     name="ammo_used"
                     value={logForm.ammo_used || ''}
-                    onChange={(e) => setLogForm({ ...logForm, ammo_used: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setLogForm({ ...logForm, ammo_used: val });
+                      const found = inventoryAmmo.find((a) => getAmmoString(a) === val);
+                      setSelectedAmmoId(found?.id ?? null);
+                    }}
+                    onSelectOption={(val) => {
+                      const found = inventoryAmmo.find((a) => getAmmoString(a) === val);
+                      setSelectedAmmoId(found?.id ?? null);
+                    }}
                     options={inventoryAmmo
                       .filter((ammo) => {
                         if (!firearm?.caliber || !ammo.caliber) return true;
@@ -386,6 +418,7 @@ export const FirearmLogModal: React.FC<FirearmLogModalProps> = ({
                 )}
               </div>
             </div>
+          </div>
           </div>
 
           {/* Footer Actions */}

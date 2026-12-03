@@ -222,6 +222,7 @@ export interface Firearm {
   is_sold: boolean;
   sold_date?: string;
   sold_to_name?: string;
+  seller_name?: string;
   sold_price?: number | null;
   sale_notes?: string;
   logs?: MaintenanceLog[];
@@ -456,9 +457,7 @@ declare global {
         deductions: HandloadDeductions
       ) => Promise<{ success: boolean; newAmmoCount?: number; error?: string; remainingStock?: any }>;
 
-      savePhoto: (sourcePath: string, filename: string) => Promise<string | null>;
       saveBase64Photo: (base64Data: string, filename: string) => Promise<string | null>;
-      saveDocument: (sourcePath: string, filename: string) => Promise<string | null>;
       saveBase64Document: (base64Data: string, filename: string) => Promise<string | null>;
 
       getBackupFolder: () => Promise<string | null>;

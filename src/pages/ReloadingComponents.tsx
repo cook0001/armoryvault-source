@@ -8,8 +8,8 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   BrassCaseIcon,
   BulletProjectileIcon,
@@ -28,10 +28,17 @@ import {
   saveStorageLocations,
 } from '../utils/StorageSync';
 import { buildStorageIndex } from '../utils/storageIndex';
+import { maskValue, usePrivacyMode } from '../utils/themeEngine';
 
 export const ReloadingComponents = () => {
   const { showUndo } = useUndoToast();
-  const { components: vaultComponents, storageLocations: vaultStorageLocations } = useVaultData();
+  const privacyMode = usePrivacyMode();
+  const {
+    components: vaultComponents,
+    storageLocations: vaultStorageLocations,
+    isLoaded: vaultLoaded,
+    refreshData,
+  } = useVaultData();
 
   const [components, setComponents] = useState<ReloadingComponent[]>(() => vaultComponents || []);
   const [storageLocations, setStorageLocations] = useState<StorageLocation[]>(
@@ -39,10 +46,10 @@ export const ReloadingComponents = () => {
   );
 
   useEffect(() => {
-    if (vaultComponents && vaultComponents.length > 0) setComponents(vaultComponents);
-    if (vaultStorageLocations && vaultStorageLocations.length > 0)
-      setStorageLocations(vaultStorageLocations);
-  }, [vaultComponents, vaultStorageLocations]);
+    if (!vaultLoaded) return;
+    setComponents(vaultComponents || []);
+    setStorageLocations(vaultStorageLocations || []);
+  }, [vaultLoaded, vaultComponents, vaultStorageLocations]);
 
   const [selectedStorageLocationId, setSelectedStorageLocationId] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -53,6 +60,7 @@ export const ReloadingComponents = () => {
   const [formData, setFormData] = useState<Partial<ReloadingComponent>>({});
   const [onlyLowStock, setOnlyLowStock] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     loadData();
@@ -69,12 +77,13 @@ export const ReloadingComponents = () => {
       });
       setEditingId(null);
       setIsModalOpen(true);
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location]);
+  }, [location.state, location.pathname, navigate]);
 
   const handleSave = async () => {
     await loadData();
+    await refreshData(true);
   };
 
   const storageIndex = useMemo(() => buildStorageIndex(storageLocations), [storageLocations]);
@@ -112,9 +121,9 @@ export const ReloadingComponents = () => {
 
       if (term) {
         const matchesSearch =
-          c.manufacturer.toLowerCase().includes(term) ||
+          (c.manufacturer || '').toLowerCase().includes(term) ||
           (c.name && c.name.toLowerCase().includes(term)) ||
-          c.type.toLowerCase().includes(term) ||
+          (c.type || '').toLowerCase().includes(term) ||
           (c.caliber && c.caliber.toLowerCase().includes(term));
         if (!matchesSearch) return false;
       }
@@ -141,14 +150,16 @@ export const ReloadingComponents = () => {
     }
     if (window.api && window.api.deleteComponent) {
       await window.api.deleteComponent(id);
-      loadData();
+      await loadData();
+      await refreshData(true);
       showUndo(
         `Deleted ${targetComp.type}: ${targetComp.manufacturer} ${targetComp.name || ''}`,
         async () => {
           if (window.api?.addComponent) {
             const { id: _oldId, ...rest } = targetComp;
             await window.api.addComponent(rest as ReloadingComponent);
-            loadData();
+            await loadData();
+            await refreshData(true);
           }
         }
       );
@@ -324,7 +335,7 @@ export const ReloadingComponents = () => {
               </option>
             ))}
           </select>
-          {lowStockCount > 0 && (
+          {(lowStockCount > 0 || onlyLowStock) && (
             <button
               className={onlyLowStock ? 'btn-danger' : 'btn-secondary'}
               onClick={() => setOnlyLowStock(!onlyLowStock)}
@@ -396,7 +407,7 @@ export const ReloadingComponents = () => {
             <div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Total Value</div>
               <div style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--accent)' }}>
-                {formatCurrency(totalValue)}
+                {maskValue(formatCurrency(totalValue), 'currency', privacyMode)}
               </div>
             </div>
           </div>
@@ -418,11 +429,27 @@ export const ReloadingComponents = () => {
           </div>
           <h3>No reloading components found</h3>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-            Add your first powder, brass, primer, or bullet to start tracking.
+            {onlyLowStock || search || selectedStorageLocationId !== 'ALL'
+              ? 'No components match the active search or filter criteria.'
+              : 'Add your first powder, brass, primer, or bullet to start tracking.'}
           </p>
-          <button className="btn-primary" onClick={openNewModal}>
-            Add Component
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+            {(onlyLowStock || search || selectedStorageLocationId !== 'ALL') && (
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  setOnlyLowStock(false);
+                  setSearch('');
+                  setSelectedStorageLocationId('ALL');
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
+            <button className="btn-primary" onClick={openNewModal}>
+              Add Component
+            </button>
+          </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -563,7 +590,9 @@ export const ReloadingComponents = () => {
                                 fontWeight: 600,
                               }}
                             >
-                              {c.cost != null ? formatCurrency(c.cost) : ''}
+                              {c.cost != null
+                                ? maskValue(formatCurrency(c.cost), 'currency', privacyMode)
+                                : ''}
                             </div>
                             {c.cost !== undefined &&
                               c.cost !== null &&
@@ -572,9 +601,11 @@ export const ReloadingComponents = () => {
                                 <div
                                   style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}
                                 >
-                                  {c.type === 'Powder'
-                                    ? `≈ $${calcCostPerGrain(parseCurrency(c.cost), c.quantity, c.weightUnit).toFixed(4)} / grain`
-                                    : `≈ $${(parseCurrency(c.cost) / c.quantity).toFixed(3)} / ea`}
+                                  {privacyMode
+                                    ? '$•••• / unit'
+                                    : c.type === 'Powder'
+                                      ? `≈ $${calcCostPerGrain(parseCurrency(c.cost), c.quantity, c.weightUnit).toFixed(4)} / grain`
+                                      : `≈ $${(parseCurrency(c.cost) / c.quantity).toFixed(3)} / ea`}
                                 </div>
                               )}
                           </div>

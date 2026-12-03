@@ -1,7 +1,8 @@
 import { CheckCircle, Link as LinkIcon, Package, PlusCircle, Search, X } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Accessory, AccessoryMount, Firearm } from '@/types';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 import { MountAccessoryItem } from './mount-accessory/MountAccessoryItem';
 
 export interface MountAccessoryModalProps {
@@ -50,6 +51,18 @@ export const MountAccessoryModal: React.FC<MountAccessoryModalProps> = ({
 
   const firearmId = targetFirearm?.id ? Number(targetFirearm.id) : null;
 
+  useEffect(() => {
+    if (isOpen) {
+      setSearchTerm('');
+      setSelectedCategory('All');
+      setStatusFilter('all');
+      setQuantitiesToMount({});
+      setFeedbackToast(null);
+    }
+  }, [isOpen, firearmId]);
+
+  useEscapeKey(isOpen, onClose);
+
   const showToast = (message: string, type: 'success' | 'info' = 'success') => {
     setFeedbackToast({ message, type });
     setTimeout(() => {
@@ -75,10 +88,11 @@ export const MountAccessoryModal: React.FC<MountAccessoryModalProps> = ({
       }
 
       const isMountedHere = acc.mounts?.some((m) => m.firearmId === firearmId);
-      const isUnmounted = !acc.mounts || acc.mounts.length === 0;
+      const totalAllocated = (acc.mounts || []).reduce((sum, m) => sum + (m.quantity || 1), 0);
+      const hasUnmountedQty = totalAllocated < (acc.quantity || 1);
 
       // Status filter
-      if (statusFilter === 'unmounted' && !isUnmounted) return false;
+      if (statusFilter === 'unmounted' && !hasUnmountedQty) return false;
       if (statusFilter === 'mounted_here' && !isMountedHere) return false;
 
       // Search term filter
@@ -106,17 +120,32 @@ export const MountAccessoryModal: React.FC<MountAccessoryModalProps> = ({
 
     try {
       const currentMounts = acc.mounts ? [...acc.mounts] : [];
-      const existingMountIdx = currentMounts.findIndex((m) => m.firearmId === firearmId);
-      const chosenQty = overrideQty || quantitiesToMount[acc.id!] || 1;
+      const totalQty = acc.quantity || 1;
+      const chosenQty = Math.max(1, Math.min(totalQty, overrideQty || quantitiesToMount[acc.id!] || 1));
 
-      let updatedMounts: AccessoryMount[];
-      if (existingMountIdx >= 0) {
-        updatedMounts = currentMounts.map((m, idx) =>
-          idx === existingMountIdx ? { ...m, quantity: chosenQty } : m
-        );
-      } else {
-        updatedMounts = [...currentMounts, { firearmId, quantity: chosenQty }];
+      const otherMounts = currentMounts
+        .filter((m) => m.firearmId !== firearmId)
+        .map((m) => ({ ...m }));
+      const otherMountedQty = otherMounts.reduce((sum, m) => sum + (m.quantity || 1), 0);
+
+      let excess = otherMountedQty + chosenQty - totalQty;
+      const adjustedOthers: AccessoryMount[] = [];
+      for (const m of otherMounts) {
+        const mQty = m.quantity || 1;
+        if (excess <= 0) {
+          adjustedOthers.push(m);
+        } else if (mQty <= excess) {
+          excess -= mQty;
+        } else {
+          adjustedOthers.push({ ...m, quantity: mQty - excess });
+          excess = 0;
+        }
       }
+
+      const updatedMounts: AccessoryMount[] = [
+        ...adjustedOthers,
+        { firearmId, quantity: chosenQty },
+      ];
 
       const updatedAcc: Accessory = {
         ...acc,
@@ -257,7 +286,14 @@ export const MountAccessoryModal: React.FC<MountAccessoryModalProps> = ({
                 className={`mount-status-btn ${statusFilter === 'unmounted' ? 'active-unmounted' : ''}`}
               >
                 Available / Unmounted (
-                {allAccessories.filter((a) => !a.mounts || a.mounts.length === 0).length})
+                {
+                  allAccessories.filter(
+                    (a) =>
+                      (a.mounts || []).reduce((sum, m) => sum + (m.quantity || 1), 0) <
+                      (a.quantity || 1)
+                  ).length
+                }
+                )
               </button>
               <button
                 type="button"
@@ -306,19 +342,25 @@ export const MountAccessoryModal: React.FC<MountAccessoryModalProps> = ({
               const currentMountHere = acc.mounts?.find((m) => m.firearmId === firearmId);
               const isMountedHere = acc.mounts?.some((m) => m.firearmId === firearmId);
               const currentlyMountedHereQty = currentMountHere?.quantity || 1;
+              const otherMountedQty = (acc.mounts || [])
+                .filter((m) => m.firearmId !== firearmId)
+                .reduce((sum, m) => sum + (m.quantity || 1), 0);
+              const remainingUnmountedQty = Math.max(0, (acc.quantity || 1) - otherMountedQty);
+              const defaultMountQty = isMountedHere
+                ? currentlyMountedHereQty
+                : remainingUnmountedQty > 0
+                  ? 1
+                  : acc.quantity || 1;
               const selectedQty =
                 quantitiesToMount[acc.id!] !== undefined
                   ? quantitiesToMount[acc.id!]
-                  : isMountedHere
-                    ? currentlyMountedHereQty
-                    : 1;
+                  : defaultMountQty;
 
               return (
                 <MountAccessoryItem
                   key={acc.id}
                   acc={acc}
                   firearmId={firearmId}
-                  targetFirearm={targetFirearm}
                   mountedFirearms={mountedFirearms}
                   selectedQty={selectedQty}
                   isItemBusy={isProcessing === acc.id}

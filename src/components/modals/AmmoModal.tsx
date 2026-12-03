@@ -14,6 +14,8 @@ import { CartridgesIcon } from '@/components/CustomIcons';
 import { StorageLocationSelect } from '@/components/StorageBadge';
 import { Ammo, StorageLocation } from '@/types';
 import { parseBarcodeData } from '@/utils/BarcodeEngine';
+import { getItemStorageLocation } from '@/utils/StorageSync';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 import {
   COMPREHENSIVE_BULLET_TYPES,
   formatCaliber,
@@ -43,6 +45,7 @@ export interface AmmoModalProps {
   isAddingStockMode?: boolean;
   initialType?: 'factory' | 'handload';
   initialUpc?: string;
+  initialData?: Partial<Ammo>;
   storageLocations: StorageLocation[];
   ammoList: Ammo[];
   onSwitchToComponents?: () => void;
@@ -72,6 +75,7 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
   isAddingStockMode = false,
   initialType = 'factory',
   initialUpc = '',
+  initialData,
   storageLocations,
   ammoList,
   onSwitchToComponents,
@@ -90,15 +94,21 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
     if (isOpen) {
       setLookupStatus(null);
       if (editingAmmo) {
-        setFormData({ ...editingAmmo });
-        setCalcRds(editingAmmo.count || '');
+        setFormData(isAddingStockMode ? { ...editingAmmo, count: 0 } : { ...editingAmmo });
+        setCalcRds(isAddingStockMode ? '' : editingAmmo.count || '');
         setCalcBoxes(1);
+        const matchedLoc = editingAmmo.id
+          ? getItemStorageLocation('ammo', editingAmmo.id, storageLocations)
+          : null;
+        setStorageLocationId(matchedLoc?.id ?? null);
       } else {
         setFormData({
           ...defaultAmmoData,
-          type: initialType,
-          upc_code: initialUpc || '',
+          ...initialData,
+          type: initialData?.type || initialType,
+          upc_code: initialUpc || initialData?.upc_code || '',
         });
+        setStorageLocationId((initialData as any)?.storageLocationId ?? null);
         setCalcRds('');
         setCalcBoxes(1);
         if (initialUpc) {
@@ -106,7 +116,16 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
         }
       }
     }
-  }, [isOpen, editingAmmo, initialType, initialUpc]);
+  }, [isOpen, editingAmmo, isAddingStockMode, initialType, initialUpc, initialData]);
+
+  useEffect(() => {
+    if (isOpen && editingAmmo?.id) {
+      const matchedLoc = getItemStorageLocation('ammo', editingAmmo.id, storageLocations);
+      setStorageLocationId(matchedLoc?.id ?? null);
+    }
+  }, [isOpen, editingAmmo?.id, storageLocations]);
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -373,7 +392,7 @@ export const AmmoModal: React.FC<AmmoModalProps> = ({
               </div>
 
               <div className="form-group">
-                <label>Total Rounds in Stock *</label>
+                <label>{isAddingStockMode ? 'Rounds to Add *' : 'Total Rounds in Stock *'}</label>
                 <input
                   required
                   type="number"

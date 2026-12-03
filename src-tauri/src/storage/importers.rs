@@ -1,7 +1,8 @@
 #![allow(clippy::explicit_counter_loop)]
 
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, OpenFlags, Result};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Normalizes a header or column name for resilient synonym matching across competitor schemas.
@@ -104,6 +105,48 @@ fn get_json_array<'a>(root: &'a Value, keys: &[&str]) -> Option<&'a Vec<Value>> 
     None
 }
 
+fn remap_id_array(val: &mut serde_json::Map<String, Value>, key: &str, id_map: &HashMap<i64, i64>) {
+    if id_map.is_empty() {
+        return;
+    }
+    if let Some(arr) = val.get_mut(key).and_then(|v| v.as_array_mut()) {
+        for entry in arr.iter_mut() {
+            if let Some(old_id) = entry.as_i64() {
+                if let Some(&new_id) = id_map.get(&old_id) {
+                    *entry = Value::Number(new_id.into());
+                }
+            }
+        }
+    }
+}
+
+fn remap_accessory_mounts(acc_obj: &mut serde_json::Map<String, Value>, firearm_id_map: &HashMap<i64, i64>) {
+    if firearm_id_map.is_empty() {
+        return;
+    }
+    if let Some(fid) = acc_obj.get("mountedOnFirearmId").and_then(|v| v.as_i64()) {
+        if let Some(&new_fid) = firearm_id_map.get(&fid) {
+            acc_obj.insert("mountedOnFirearmId".to_string(), Value::Number(new_fid.into()));
+        }
+    }
+    if let Some(mounts) = acc_obj.get_mut("mounts").and_then(|v| v.as_array_mut()) {
+        for m in mounts.iter_mut() {
+            if let Some(mobj) = m.as_object_mut() {
+                if let Some(fid) = mobj.get("firearmId").and_then(|v| v.as_i64()) {
+                    if let Some(&new_fid) = firearm_id_map.get(&fid) {
+                        mobj.insert("firearmId".to_string(), Value::Number(new_fid.into()));
+                    }
+                }
+                if let Some(fid) = mobj.get("firearm_id").and_then(|v| v.as_i64()) {
+                    if let Some(&new_fid) = firearm_id_map.get(&fid) {
+                        mobj.insert("firearm_id".to_string(), Value::Number(new_fid.into()));
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Imports any external SQLite database into the active connection,
 /// translating table names and column schemas from competitor software (MyGunDB, GunSafe, GunLog, Gun Tracker, etc.)
 pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<usize, String> {
@@ -111,11 +154,15 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
         return Err(format!("Source database file not found: {}", source_path.display()));
     }
 
-    let src_conn = Connection::open(source_path)
+    let src_conn = Connection::open_with_flags(source_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("Failed to open source SQLite database: {}", e))?;
 
     let mut total_imported = 0;
     let tx = dest_conn.transaction().map_err(|e| e.to_string())?;
+    let mut firearm_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut ammo_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut acc_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut comp_id_map: HashMap<i64, i64> = HashMap::new();
 
     // 1. Firearms Table Detection & Migration
     let firearm_cands = &["firearms", "guns", "weapons", "firearm", "gun_inventory", "inventory", "armory", "arms"];
@@ -136,16 +183,23 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
             // Check if native ArmoryVault JSON 'data' column exists and is valid
             if let Some(idx) = data_idx {
                 if let Ok(raw_str) = row.get::<_, String>(idx) {
-                    if let Ok(parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
+                    if let Ok(mut parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
                         if parsed_obj.is_object() {
                             let orig_id = parsed_obj.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                            cur_max_id += 1;
+                            let id = cur_max_id;
+                            if orig_id > 0 {
+                                firearm_id_map.insert(orig_id, id);
+                            }
+                            if let Some(obj) = parsed_obj.as_object_mut() {
+                                obj.insert("id".to_string(), Value::Number(id.into()));
+                            }
                             let make = parsed_obj.get("make").and_then(|v| v.as_str()).map(|s| s.to_string());
                             let model = parsed_obj.get("model").and_then(|v| v.as_str()).map(|s| s.to_string());
                             let serial = parsed_obj.get("serial_number").and_then(|v| v.as_str()).map(|s| s.to_string());
                             let caliber = parsed_obj.get("caliber").and_then(|v| v.as_str()).map(|s| s.to_string());
-                            cur_max_id += 1;
-                            let id = if orig_id > 0 { orig_id } else { cur_max_id };
-                            rows_to_insert.push((id, make, model, serial, caliber, raw_str));
+                            let data_str = serde_json::to_string(&parsed_obj).unwrap_or(raw_str);
+                            rows_to_insert.push((id, make, model, serial, caliber, data_str));
                             continue;
                         }
                     }
@@ -213,7 +267,10 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
             let sold_to_name = find_val_by_synonyms(&map, &["sold to name", "sold to", "buyer", "disposition to", "purchaser", "transferee", "name and address of person to whom transferred"]);
 
             cur_max_id += 1;
-            let id = if row_id > 0 { row_id } else { cur_max_id };
+            let id = cur_max_id;
+            if row_id > 0 {
+                firearm_id_map.insert(row_id, id);
+            }
 
             // Inject canonical attributes into map
             map.insert("id".to_string(), Value::Number(id.into()));
@@ -266,15 +323,22 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
         while let Some(row) = cursor.next().map_err(|e| e.to_string())? {
             if let Some(idx) = data_idx {
                 if let Ok(raw_str) = row.get::<_, String>(idx) {
-                    if let Ok(parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
+                    if let Ok(mut parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
                         if parsed_obj.is_object() {
                             let orig_id = parsed_obj.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                            cur_max_id += 1;
+                            let id = cur_max_id;
+                            if orig_id > 0 {
+                                ammo_id_map.insert(orig_id, id);
+                            }
+                            if let Some(obj) = parsed_obj.as_object_mut() {
+                                obj.insert("id".to_string(), Value::Number(id.into()));
+                            }
                             let cal = parsed_obj.get("caliber").and_then(|v| v.as_str()).map(|s| s.to_string());
                             let brand = parsed_obj.get("brand").or_else(|| parsed_obj.get("manufacturer")).and_then(|v| v.as_str()).map(|s| s.to_string());
                             let btype = parsed_obj.get("bullet_type").or_else(|| parsed_obj.get("bulletType")).and_then(|v| v.as_str()).map(|s| s.to_string());
-                            cur_max_id += 1;
-                            let id = if orig_id > 0 { orig_id } else { cur_max_id };
-                            rows_to_insert.push((id, cal, brand, btype, raw_str));
+                            let data_str = serde_json::to_string(&parsed_obj).unwrap_or(raw_str);
+                            rows_to_insert.push((id, cal, brand, btype, data_str));
                             continue;
                         }
                     }
@@ -309,16 +373,27 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
             let round_count = find_num_by_synonyms(&map, &["quantity", "round count", "rounds", "count", "current stock", "inventory", "in stock rounds"]).map(|f| f as i64);
 
             cur_max_id += 1;
-            let id = if row_id > 0 { row_id } else { cur_max_id };
+            let id = cur_max_id;
+            if row_id > 0 {
+                ammo_id_map.insert(row_id, id);
+            }
 
             map.insert("id".to_string(), Value::Number(id.into()));
+            if !map.contains_key("type") {
+                map.insert("type".to_string(), Value::String("factory".to_string()));
+            }
             if let Some(ref c) = caliber { map.insert("caliber".to_string(), Value::String(c.clone())); }
-            if let Some(ref b) = brand { map.insert("brand".to_string(), Value::String(b.clone())); }
+            if let Some(ref b) = brand {
+                map.insert("brand".to_string(), Value::String(b.clone()));
+                map.insert("manufacturer".to_string(), Value::String(b.clone()));
+            }
             if let Some(ref bt) = bullet_type {
                 map.insert("bulletType".to_string(), Value::String(bt.clone()));
                 map.insert("bullet_type".to_string(), Value::String(bt.clone()));
+                map.insert("projectile".to_string(), Value::String(bt.clone()));
             }
             if let Some(rc) = round_count {
+                map.insert("count".to_string(), Value::Number(rc.into()));
                 map.insert("roundCount".to_string(), Value::Number(rc.into()));
                 map.insert("round_count".to_string(), Value::Number(rc.into()));
                 map.insert("quantity".to_string(), Value::Number(rc.into()));
@@ -354,14 +429,22 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
         while let Some(row) = cursor.next().map_err(|e| e.to_string())? {
             if let Some(idx) = data_idx {
                 if let Ok(raw_str) = row.get::<_, String>(idx) {
-                    if let Ok(parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
+                    if let Ok(mut parsed_obj) = serde_json::from_str::<Value>(&raw_str) {
                         if parsed_obj.is_object() {
                             let orig_id = parsed_obj.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                            cur_max_id += 1;
+                            let id = cur_max_id;
+                            if orig_id > 0 {
+                                acc_id_map.insert(orig_id, id);
+                            }
+                            if let Some(obj) = parsed_obj.as_object_mut() {
+                                obj.insert("id".to_string(), Value::Number(id.into()));
+                                remap_accessory_mounts(obj, &firearm_id_map);
+                            }
                             let name = parsed_obj.get("name").and_then(|v| v.as_str()).map(|s| s.to_string());
                             let cat = parsed_obj.get("category").or_else(|| parsed_obj.get("type")).and_then(|v| v.as_str()).map(|s| s.to_string());
-                            cur_max_id += 1;
-                            let id = if orig_id > 0 { orig_id } else { cur_max_id };
-                            rows_to_insert.push((id, name, cat, raw_str));
+                            let data_str = serde_json::to_string(&parsed_obj).unwrap_or(raw_str);
+                            rows_to_insert.push((id, name, cat, data_str));
                             continue;
                         }
                     }
@@ -394,11 +477,15 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
             let cat = find_val_by_synonyms(&map, &["category", "type", "cat", "kind", "accessory type", "equipment type"]);
 
             cur_max_id += 1;
-            let id = if row_id > 0 { row_id } else { cur_max_id };
+            let id = cur_max_id;
+            if row_id > 0 {
+                acc_id_map.insert(row_id, id);
+            }
 
             map.insert("id".to_string(), Value::Number(id.into()));
             if let Some(ref n) = name { map.insert("name".to_string(), Value::String(n.clone())); }
             if let Some(ref c) = cat { map.insert("category".to_string(), Value::String(c.clone())); }
+            remap_accessory_mounts(&mut map, &firearm_id_map);
 
             let data_str = serde_json::to_string(&Value::Object(map)).unwrap_or_default();
             rows_to_insert.push((id, name, cat, data_str));
@@ -413,50 +500,7 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
         }
     }
 
-    // 4. Storage Locations Table Detection & Migration
-    let loc_cands = &["storage_locations", "locations", "safes", "storage", "vaults", "lockers"];
-    if let Some(table_name) = find_matching_table(&src_conn, loc_cands) {
-        let query = format!("SELECT * FROM \"{}\"", table_name);
-        let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
-        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
-        let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
-
-        let mut rows_to_insert = Vec::new();
-        let mut cursor = stmt.query([]).map_err(|e| e.to_string())?;
-        let mut fallback_idx = 0;
-        while let Some(row) = cursor.next().map_err(|e| e.to_string())? {
-            fallback_idx += 1;
-            let id = if let Ok(s) = row.get::<_, String>(0) {
-                s
-            } else if let Ok(n) = row.get::<_, i64>(0) {
-                n.to_string()
-            } else {
-                format!("loc_{}", fallback_idx)
-            };
-
-            let name: String = col_names.iter().position(|c| c.eq_ignore_ascii_case("name"))
-                .and_then(|i| row.get(i).ok())
-                .unwrap_or_else(|| "Storage Space".to_string());
-
-            let data: String = if let Some(idx) = data_idx {
-                row.get(idx).unwrap_or_default()
-            } else {
-                serde_json::json!({ "id": id, "name": name }).to_string()
-            };
-
-            rows_to_insert.push((id, name, data));
-        }
-
-        for (id, name, data) in rows_to_insert {
-            let _ = tx.execute(
-                "INSERT OR REPLACE INTO storage_locations (id, name, data) VALUES (?1, ?2, ?3)",
-                params![id, name, data],
-            );
-            total_imported += 1;
-        }
-    }
-
-    // 5. Reloading Components Table Detection & Migration
+    // 4. Reloading Components Table Detection & Migration (before Storage Locations so IDs can be remapped)
     let comp_cands = &["components", "reloading", "reloading_components", "reloading_supplies", "supplies", "reload_components"];
     if let Some(table_name) = find_matching_table(&src_conn, comp_cands) {
         let mut cur_max_id: i64 = tx
@@ -471,14 +515,27 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
         let mut rows_to_insert = Vec::new();
         let mut cursor = stmt.query([]).map_err(|e| e.to_string())?;
         while let Some(row) = cursor.next().map_err(|e| e.to_string())? {
-            let id: i64 = row.get(0).unwrap_or_else(|_| {
-                cur_max_id += 1;
-                cur_max_id
-            });
+            let orig_id = row.get::<_, i64>(0).unwrap_or(0);
+            cur_max_id += 1;
+            let id = cur_max_id;
+            if orig_id > 0 {
+                comp_id_map.insert(orig_id, id);
+            }
             let ctype: Option<String> = col_names.iter().position(|c| c.eq_ignore_ascii_case("type")).and_then(|i| row.get(i).ok());
             let caliber: Option<String> = col_names.iter().position(|c| c.eq_ignore_ascii_case("caliber")).and_then(|i| row.get(i).ok());
             let data: String = if let Some(idx) = data_idx {
-                row.get(idx).unwrap_or_default()
+                if let Ok(raw) = row.get::<_, String>(idx) {
+                    if let Ok(mut parsed) = serde_json::from_str::<Value>(&raw) {
+                        if let Some(obj) = parsed.as_object_mut() {
+                            obj.insert("id".to_string(), Value::Number(id.into()));
+                        }
+                        serde_json::to_string(&parsed).unwrap_or(raw)
+                    } else {
+                        raw
+                    }
+                } else {
+                    serde_json::json!({ "id": id, "type": ctype, "caliber": caliber }).to_string()
+                }
             } else {
                 serde_json::json!({ "id": id, "type": ctype, "caliber": caliber }).to_string()
             };
@@ -489,6 +546,61 @@ pub fn import_sqlite(dest_conn: &mut Connection, source_path: &Path) -> Result<u
             let _ = tx.execute(
                 "INSERT OR REPLACE INTO components (id, type, caliber, data) VALUES (?1, ?2, ?3, ?4)",
                 params![id, ctype, cal, data],
+            );
+            total_imported += 1;
+        }
+    }
+
+    // 5. Storage Locations Table Detection & Migration (remaps item references)
+    let loc_cands = &["storage_locations", "locations", "safes", "storage", "vaults", "lockers"];
+    if let Some(table_name) = find_matching_table(&src_conn, loc_cands) {
+        let mut cur_max_loc_id: i64 = tx
+            .query_row("SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) FROM storage_locations", [], |r| r.get(0))
+            .unwrap_or(0);
+        let query = format!("SELECT * FROM \"{}\"", table_name);
+        let mut stmt = src_conn.prepare(&query).map_err(|e| e.to_string())?;
+        let col_names: Vec<String> = stmt.column_names().map(|s| s.to_string()).collect();
+        let data_idx = col_names.iter().position(|c| c.eq_ignore_ascii_case("data"));
+
+        let mut rows_to_insert = Vec::new();
+        let mut cursor = stmt.query([]).map_err(|e| e.to_string())?;
+        while let Some(row) = cursor.next().map_err(|e| e.to_string())? {
+            cur_max_loc_id += 1;
+            let id_num = cur_max_loc_id;
+            let id = id_num.to_string();
+
+            let name: String = col_names.iter().position(|c| c.eq_ignore_ascii_case("name"))
+                .and_then(|i| row.get(i).ok())
+                .unwrap_or_else(|| "Storage Space".to_string());
+
+            let data: String = if let Some(idx) = data_idx {
+                if let Ok(raw) = row.get::<_, String>(idx) {
+                    if let Ok(mut parsed) = serde_json::from_str::<Value>(&raw) {
+                        if let Some(obj) = parsed.as_object_mut() {
+                            obj.insert("id".to_string(), Value::Number(id_num.into()));
+                            remap_id_array(obj, "firearmIds", &firearm_id_map);
+                            remap_id_array(obj, "ammoIds", &ammo_id_map);
+                            remap_id_array(obj, "accessoryIds", &acc_id_map);
+                            remap_id_array(obj, "componentIds", &comp_id_map);
+                        }
+                        serde_json::to_string(&parsed).unwrap_or(raw)
+                    } else {
+                        raw
+                    }
+                } else {
+                    serde_json::json!({ "id": id_num, "name": name }).to_string()
+                }
+            } else {
+                serde_json::json!({ "id": id_num, "name": name }).to_string()
+            };
+
+            rows_to_insert.push((id, name, data));
+        }
+
+        for (id, name, data) in rows_to_insert {
+            let _ = tx.execute(
+                "INSERT OR REPLACE INTO storage_locations (id, name, data) VALUES (?1, ?2, ?3)",
+                params![id, name, data],
             );
             total_imported += 1;
         }
@@ -599,7 +711,8 @@ pub fn parse_csv_records(content: &str) -> (Vec<String>, Vec<Vec<String>>) {
                 continue;
             }
         } else {
-            if ch == '"' {
+            if ch == '"' && current_field.trim().is_empty() {
+                current_field.clear();
                 in_quotes = true;
                 i += 1;
                 continue;
@@ -712,7 +825,7 @@ pub fn import_csv_content(dest_conn: &mut Connection, content: &str) -> Result<u
     // Support direct ingestion of JSON database or array passed through CSV pipeline
     if trimmed.starts_with('{') || trimmed.starts_with('[') {
         if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-            import_json(dest_conn, &val)?;
+            import_json_with_mode(dest_conn, &val, false)?;
             let count: i64 = dest_conn.query_row("SELECT COUNT(*) FROM firearms", [], |r| r.get(0)).unwrap_or(0);
             return Ok(count as usize);
         }
@@ -833,13 +946,21 @@ pub fn import_csv_content(dest_conn: &mut Connection, content: &str) -> Result<u
                 let id = cur_max_id;
 
                 map.insert("id".to_string(), Value::Number(id.into()));
+                if !map.contains_key("type") {
+                    map.insert("type".to_string(), Value::String("factory".to_string()));
+                }
                 if let Some(ref c) = caliber { map.insert("caliber".to_string(), Value::String(c.clone())); }
-                if let Some(ref b) = brand { map.insert("brand".to_string(), Value::String(b.clone())); }
+                if let Some(ref b) = brand {
+                    map.insert("brand".to_string(), Value::String(b.clone()));
+                    map.insert("manufacturer".to_string(), Value::String(b.clone()));
+                }
                 if let Some(ref bt) = bullet_type {
                     map.insert("bulletType".to_string(), Value::String(bt.clone()));
                     map.insert("bullet_type".to_string(), Value::String(bt.clone()));
+                    map.insert("projectile".to_string(), Value::String(bt.clone()));
                 }
                 if let Some(rc) = round_count {
+                    map.insert("count".to_string(), Value::Number(rc.into()));
                     map.insert("roundCount".to_string(), Value::Number(rc.into()));
                     map.insert("round_count".to_string(), Value::Number(rc.into()));
                     map.insert("quantity".to_string(), Value::Number(rc.into()));
@@ -919,26 +1040,40 @@ pub fn import_csv_content(dest_conn: &mut Connection, content: &str) -> Result<u
 
 /// Seeds the unlocked in-memory vault database from decrypted JSON or third-party JSON exports.
 pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), String> {
+    import_json_with_mode(conn, root_json, true)
+}
+
+/// Imports a JSON vault or export document; when `preserve_ids` is `false`, allocates fresh IDs
+/// above existing rows and remaps mounted accessory and storage-location references to avoid overwriting active records.
+pub fn import_json_with_mode(
+    conn: &mut Connection,
+    root_json: &Value,
+    preserve_ids: bool,
+) -> Result<(), String> {
     // Handle raw JSON arrays directly
     if let Some(arr) = root_json.as_array() {
         if let Some(first) = arr.first() {
             if first.get("make").is_some() || first.get("model").is_some() || first.get("serial_number").is_some() || first.get("manufacturer").is_some() {
                 let wrapped = serde_json::json!({ "firearms": arr });
-                return import_json(conn, &wrapped);
+                return import_json_with_mode(conn, &wrapped, preserve_ids);
             } else if first.get("bulletType").is_some() || first.get("bullet_type").is_some() || (first.get("caliber").is_some() && (first.get("roundCount").is_some() || first.get("quantity").is_some())) {
                 let wrapped = serde_json::json!({ "ammo": arr });
-                return import_json(conn, &wrapped);
+                return import_json_with_mode(conn, &wrapped, preserve_ids);
             } else if (first.get("category").is_some() || first.get("type").is_some()) && first.get("name").is_some() {
                 let wrapped = serde_json::json!({ "accessories": arr });
-                return import_json(conn, &wrapped);
+                return import_json_with_mode(conn, &wrapped, preserve_ids);
             } else if first.get("type").is_some() && (first.get("count").is_some() || first.get("quantity").is_some()) {
                 let wrapped = serde_json::json!({ "components": arr });
-                return import_json(conn, &wrapped);
+                return import_json_with_mode(conn, &wrapped, preserve_ids);
             }
         }
     }
 
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut firearm_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut ammo_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut acc_id_map: HashMap<i64, i64> = HashMap::new();
+    let mut comp_id_map: HashMap<i64, i64> = HashMap::new();
 
     // 1. Firearms (Core)
     let firearm_keys = &["firearms", "guns", "weapons", "gun_inventory", "inventory", "armory", "arms"];
@@ -949,8 +1084,16 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
 
         for item in list {
             let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-            cur_max_id += 1;
-            let id = if orig_id > 0 { orig_id } else { cur_max_id };
+            let id = if preserve_ids && orig_id > 0 {
+                cur_max_id = cur_max_id.max(orig_id);
+                orig_id
+            } else {
+                cur_max_id += 1;
+                if orig_id > 0 {
+                    firearm_id_map.insert(orig_id, cur_max_id);
+                }
+                cur_max_id
+            };
 
             let make = item.get("make")
                 .or_else(|| item.get("manufacturer"))
@@ -1002,8 +1145,16 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
 
         for item in list {
             let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-            cur_max_id += 1;
-            let id = if orig_id > 0 { orig_id } else { cur_max_id };
+            let id = if preserve_ids && orig_id > 0 {
+                cur_max_id = cur_max_id.max(orig_id);
+                orig_id
+            } else {
+                cur_max_id += 1;
+                if orig_id > 0 {
+                    ammo_id_map.insert(orig_id, cur_max_id);
+                }
+                cur_max_id
+            };
 
             let caliber = item.get("caliber").or_else(|| item.get("cal")).and_then(|v| v.as_str());
             let brand = item.get("brand").or_else(|| item.get("manufacturer")).and_then(|v| v.as_str());
@@ -1032,18 +1183,34 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
 
         for item in list {
             let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-            cur_max_id += 1;
-            let id = if orig_id > 0 { orig_id } else { cur_max_id };
+            let id = if preserve_ids && orig_id > 0 {
+                cur_max_id = cur_max_id.max(orig_id);
+                orig_id
+            } else {
+                cur_max_id += 1;
+                if orig_id > 0 {
+                    acc_id_map.insert(orig_id, cur_max_id);
+                }
+                cur_max_id
+            };
 
             let mut acc = item.clone();
             if let Some(obj) = acc.as_object_mut() {
                 obj.insert("id".to_string(), Value::Number(id.into()));
                 if let Some(fid) = obj.get("mountedOnFirearmId").and_then(|v| v.as_i64()) {
                     if !obj.contains_key("mounts") {
+                        let mapped_fid = if preserve_ids {
+                            fid
+                        } else {
+                            *firearm_id_map.get(&fid).unwrap_or(&fid)
+                        };
                         let qty = obj.get("quantity").and_then(|v| v.as_i64()).unwrap_or(1);
-                        obj.insert("mounts".to_string(), serde_json::json!([{ "firearmId": fid, "quantity": qty }]));
+                        obj.insert("mounts".to_string(), serde_json::json!([{ "firearmId": mapped_fid, "quantity": qty }]));
                     }
                     obj.remove("mountedOnFirearmId");
+                }
+                if !preserve_ids {
+                    remap_accessory_mounts(obj, &firearm_id_map);
                 }
             }
             let name = acc.get("name").or_else(|| acc.get("item_name")).and_then(|v| v.as_str());
@@ -1058,30 +1225,7 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
         }
     }
 
-    // 4. Storage Locations (Core)
-    let loc_keys = &["storage_locations", "locations", "safes", "storage"];
-    if let Some(list) = get_json_array(root_json, loc_keys) {
-        for (idx, item) in list.iter().enumerate() {
-            let id_str = get_id_str(item, idx + 1);
-            let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("Storage Space");
-            let mut loc_clone = item.clone();
-            if let Some(obj) = loc_clone.as_object_mut() {
-                if let Ok(num) = id_str.parse::<i64>() {
-                    obj.insert("id".to_string(), Value::Number(serde_json::Number::from(num)));
-                } else {
-                    obj.insert("id".to_string(), Value::String(id_str.clone()));
-                }
-            }
-            let data = serde_json::to_string(&loc_clone).unwrap_or_default();
-
-            tx.execute(
-                "INSERT OR REPLACE INTO storage_locations (id, name, data) VALUES (?1, ?2, ?3)",
-                params![id_str, name, data],
-            ).map_err(|e| e.to_string())?;
-        }
-    }
-
-    // 4b. Reloading Components (Core)
+    // 4. Reloading Components (Core, before storage_locations so componentIds can remap)
     let comp_keys = &["components", "reloading", "reloading_components", "reloading_supplies"];
     if let Some(list) = get_json_array(root_json, comp_keys) {
         let mut cur_max_id: i64 = tx
@@ -1090,8 +1234,16 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
 
         for item in list {
             let orig_id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-            cur_max_id += 1;
-            let id = if orig_id > 0 { orig_id } else { cur_max_id };
+            let id = if preserve_ids && orig_id > 0 {
+                cur_max_id = cur_max_id.max(orig_id);
+                orig_id
+            } else {
+                cur_max_id += 1;
+                if orig_id > 0 {
+                    comp_id_map.insert(orig_id, cur_max_id);
+                }
+                cur_max_id
+            };
 
             let mut comp_clone = item.clone();
             if let Some(obj) = comp_clone.as_object_mut() {
@@ -1104,6 +1256,43 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
             tx.execute(
                 "INSERT OR REPLACE INTO components (id, type, caliber, data) VALUES (?1, ?2, ?3, ?4)",
                 params![id, c_type, caliber, data],
+            ).map_err(|e| e.to_string())?;
+        }
+    }
+
+    // 5. Storage Locations (Core)
+    let loc_keys = &["storage_locations", "locations", "safes", "storage"];
+    if let Some(list) = get_json_array(root_json, loc_keys) {
+        let mut cur_max_loc_id: i64 = tx
+            .query_row("SELECT COALESCE(MAX(CAST(id AS INTEGER)), 0) FROM storage_locations", [], |r| r.get(0))
+            .unwrap_or(0);
+        for (idx, item) in list.iter().enumerate() {
+            let id_str = if preserve_ids {
+                get_id_str(item, idx + 1)
+            } else {
+                cur_max_loc_id += 1;
+                cur_max_loc_id.to_string()
+            };
+            let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("Storage Space");
+            let mut loc_clone = item.clone();
+            if let Some(obj) = loc_clone.as_object_mut() {
+                if let Ok(num) = id_str.parse::<i64>() {
+                    obj.insert("id".to_string(), Value::Number(serde_json::Number::from(num)));
+                } else {
+                    obj.insert("id".to_string(), Value::String(id_str.clone()));
+                }
+                if !preserve_ids {
+                    remap_id_array(obj, "firearmIds", &firearm_id_map);
+                    remap_id_array(obj, "ammoIds", &ammo_id_map);
+                    remap_id_array(obj, "accessoryIds", &acc_id_map);
+                    remap_id_array(obj, "componentIds", &comp_id_map);
+                }
+            }
+            let data = serde_json::to_string(&loc_clone).unwrap_or_default();
+
+            tx.execute(
+                "INSERT OR REPLACE INTO storage_locations (id, name, data) VALUES (?1, ?2, ?3)",
+                params![id_str, name, data],
             ).map_err(|e| e.to_string())?;
         }
     }
@@ -1164,4 +1353,78 @@ pub fn import_json(conn: &mut Connection, root_json: &Value) -> Result<(), Strin
 
     tx.commit().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::{Database, InventoryStore};
+
+    #[test]
+    fn test_csv_mid_field_quote_and_json_merge_remapping() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Database::init(&conn).unwrap();
+
+        // Mid-field quote in barrel spec should parse cleanly as a single field
+        let csv = "Make,Model,Serial,Caliber\nGlock,19 4\" Barrel,SN-QUOTE-1,9mm Luger";
+        let imported = Database::import_csv_content(&mut conn, csv).unwrap();
+        assert_eq!(imported, 1);
+
+        let firearms = InventoryStore::get_firearms(&conn).unwrap();
+        assert_eq!(firearms.len(), 1);
+        assert_eq!(firearms[0]["model"], "19 4\" Barrel");
+
+        // Pre-seed storage location id=1 and ammo id=1 before merging JSON with colliding IDs
+        InventoryStore::insert_ammo(
+            &conn,
+            serde_json::json!({ "id": 1, "caliber": "9mm Luger", "manufacturer": "Federal", "count": 100 }),
+        )
+        .unwrap();
+        InventoryStore::save_storage_location(
+            &conn,
+            serde_json::json!({ "id": 1, "name": "Existing Safe", "firearmIds": [1], "ammoIds": [1] }),
+        )
+        .unwrap();
+
+        let incoming_json = serde_json::json!({
+            "firearms": [
+                { "id": 1, "make": "Sig Sauer", "model": "P226", "serial_number": "SIG-999", "caliber": "9mm Luger" }
+            ],
+            "ammo": [
+                { "id": 1, "caliber": ".308 Win", "manufacturer": "Hornady", "count": 40 }
+            ],
+            "accessories": [
+                { "id": 1, "type": "Optic", "manufacturer": "Trijicon", "model": "RMR", "mounts": [{ "firearmId": 1, "quantity": 1 }] }
+            ],
+            "storage_locations": [
+                { "id": 1, "name": "Imported Safe", "firearmIds": [1], "ammoIds": [1], "accessoryIds": [1] }
+            ]
+        });
+
+        Database::import_json_merge(&mut conn, &incoming_json).unwrap();
+
+        let all_firearms = InventoryStore::get_firearms(&conn).unwrap();
+        assert_eq!(all_firearms.len(), 2);
+        let sig = all_firearms.iter().find(|f| f["serial_number"] == "SIG-999").unwrap();
+        let new_sig_id = sig["id"].as_i64().unwrap();
+        assert_ne!(new_sig_id, 1);
+
+        let all_ammo = InventoryStore::get_ammo(&conn).unwrap();
+        assert_eq!(all_ammo.len(), 2);
+        let win308 = all_ammo.iter().find(|a| a["caliber"] == ".308 Win").unwrap();
+        let new_ammo_id = win308["id"].as_i64().unwrap();
+        assert_ne!(new_ammo_id, 1);
+
+        let all_acc = InventoryStore::get_accessories(&conn).unwrap();
+        assert_eq!(all_acc.len(), 1);
+        let new_acc_id = all_acc[0]["id"].as_i64().unwrap();
+        assert_eq!(all_acc[0]["mounts"][0]["firearmId"].as_i64().unwrap(), new_sig_id);
+
+        let all_locs = InventoryStore::get_storage_locations(&conn).unwrap();
+        assert_eq!(all_locs.len(), 2);
+        let imported_safe = all_locs.iter().find(|l| l["name"] == "Imported Safe").unwrap();
+        assert_eq!(imported_safe["firearmIds"][0].as_i64().unwrap(), new_sig_id);
+        assert_eq!(imported_safe["ammoIds"][0].as_i64().unwrap(), new_ammo_id);
+        assert_eq!(imported_safe["accessoryIds"][0].as_i64().unwrap(), new_acc_id);
+    }
 }

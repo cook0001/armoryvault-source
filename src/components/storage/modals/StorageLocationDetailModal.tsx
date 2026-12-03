@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Accessory, Ammo, Firearm, ReloadingComponent, StorageLocation } from '../../../types';
 import { getStorageCapacityUtilization } from '../../../utils/StorageSync';
+import { useEscapeKey } from '../../../utils/useEscapeKey';
 import { AccessoriesNavIcon, CartridgesIcon, GunpowderIcon } from '../../CustomIcons';
 import { getAccessoryTypeColor } from '../../modals/AccessoryDetailModal';
 import { renderAccessoryIcon, STORAGE_ICONS, TYPE_COLORS } from '../types';
@@ -63,20 +64,15 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
     onClose();
   };
 
+  useEscapeKey(isOpen, handleClose);
+
   // Find matched item from modalScanCode inside active location
   const matchedScanItem = useMemo(() => {
     if (!modalScanCode || !activeLocation) return null;
     const term = modalScanCode.trim();
+    const lowerTerm = term.toLowerCase();
 
-    // Check Firearm QR (armoryvault://firearm/:id) or Serial or ID
-    const firearmUriMatch = term.match(/^armoryvault:\/\/firearm\/(\d+)$/i);
-    const firearmId = firearmUriMatch ? parseInt(firearmUriMatch[1], 10) : parseInt(term, 10);
-    const matchedGun = allFirearms.find(
-      (f) =>
-        f.id === firearmId ||
-        (f.serial_number && f.serial_number.toLowerCase() === term.toLowerCase())
-    );
-    if (matchedGun) {
+    const toGunResult = (matchedGun: Firearm) => {
       const isAssignedHere = (activeLocation.firearmIds || []).includes(matchedGun.id!);
       const currentLoc = locations.find((l) => (l.firearmIds || []).includes(matchedGun.id!));
       return {
@@ -87,17 +83,9 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
         isAssignedHere,
         currentLocationName: currentLoc?.name,
       };
-    }
+    };
 
-    // Check Ammo QR (armoryvault://ammo/:id) or UPC/SKU
-    const ammoUriMatch = term.match(/^armoryvault:\/\/ammo\/(\d+)$/i);
-    const ammoId = ammoUriMatch ? parseInt(ammoUriMatch[1], 10) : null;
-    const matchedAmmo = allAmmo.find(
-      (a) =>
-        (ammoId && a.id === ammoId) ||
-        (a.upc_code && a.upc_code.toLowerCase() === term.toLowerCase())
-    );
-    if (matchedAmmo) {
+    const toAmmoResult = (matchedAmmo: Ammo) => {
       const isAssignedHere = (activeLocation.ammoIds || []).includes(matchedAmmo.id!);
       const currentLoc = locations.find((l) => (l.ammoIds || []).includes(matchedAmmo.id!));
       return {
@@ -108,13 +96,43 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
         isAssignedHere,
         currentLocationName: currentLoc?.name,
       };
+    };
+
+    // 1. Explicit Firearm URI (armoryvault://firearm/:id)
+    const firearmUriMatch = term.match(/^armoryvault:\/\/firearm\/(\d+)$/i);
+    if (firearmUriMatch) {
+      const firearmId = parseInt(firearmUriMatch[1], 10);
+      const matchedGun = allFirearms.find((f) => f.id === firearmId);
+      if (matchedGun) return toGunResult(matchedGun);
     }
 
-    // Check Accessory serialNumber, UPC
+    // 2. Explicit Ammo URI or AV-AMMO barcode (armoryvault://ammo/:id or AV-AMMO-:id)
+    const ammoUriMatch = term.match(/^(?:armoryvault:\/\/ammo\/|AV-AMMO-)(\d+)$/i);
+    if (ammoUriMatch) {
+      const ammoId = parseInt(ammoUriMatch[1], 10);
+      const matchedAmmo = allAmmo.find((a) => a.id === ammoId);
+      if (matchedAmmo) return toAmmoResult(matchedAmmo);
+    }
+
+    // 3. Exact Serial / UPC / SKU matches across entities before numeric firearm ID fallback
+    const matchedGunBySerial = allFirearms.find(
+      (f) => f.serial_number && f.serial_number.toLowerCase() === lowerTerm
+    );
+    if (matchedGunBySerial) return toGunResult(matchedGunBySerial);
+
+    const matchedAmmoExact = allAmmo.find(
+      (a) =>
+        (a.upc_code && a.upc_code.toLowerCase() === lowerTerm) ||
+        (a.sku && a.sku.toLowerCase() === lowerTerm)
+    );
+    if (matchedAmmoExact) return toAmmoResult(matchedAmmoExact);
+
+    // 4. Accessory serialNumber, UPC, or SKU
     const matchedAcc = allAccessories.find(
       (a) =>
-        (a.serialNumber && a.serialNumber.toLowerCase() === term.toLowerCase()) ||
-        (a.upc_code && a.upc_code.toLowerCase() === term.toLowerCase())
+        (a.serialNumber && a.serialNumber.toLowerCase() === lowerTerm) ||
+        (a.upc_code && a.upc_code.toLowerCase() === lowerTerm) ||
+        (a.sku && a.sku.toLowerCase() === lowerTerm)
     );
     if (matchedAcc) {
       const isAssignedHere = (activeLocation.accessoryIds || []).includes(matchedAcc.id!);
@@ -129,11 +147,11 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
       };
     }
 
-    // Check Component UPC or name
+    // 5. Component UPC or name
     const matchedComp = allComponents.find(
       (c) =>
-        (c.upc_code && c.upc_code.toLowerCase() === term.toLowerCase()) ||
-        (c.name && c.name.toLowerCase() === term.toLowerCase())
+        (c.upc_code && c.upc_code.toLowerCase() === lowerTerm) ||
+        (c.name && c.name.toLowerCase() === lowerTerm)
     );
     if (matchedComp) {
       const isAssignedHere = (activeLocation.componentIds || []).includes(matchedComp.id!);
@@ -146,6 +164,13 @@ export const StorageLocationDetailModal: React.FC<StorageLocationDetailModalProp
         isAssignedHere,
         currentLocationName: currentLoc?.name,
       };
+    }
+
+    // 6. Strict numeric firearm ID fallback
+    if (/^\d+$/.test(term)) {
+      const numericId = Number.parseInt(term, 10);
+      const matchedGunById = allFirearms.find((f) => f.id === numericId);
+      if (matchedGunById) return toGunResult(matchedGunById);
     }
 
     return null;

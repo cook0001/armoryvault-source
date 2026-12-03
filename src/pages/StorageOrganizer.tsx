@@ -1,5 +1,5 @@
 import { Eye, EyeOff, PlusCircle, Search, Shield, X } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StorageLocationQRModal } from '../components/modals/StorageLocationQRModal';
 import {
   renderAccessoryIcon,
@@ -13,8 +13,7 @@ import {
 import { useUndoToast } from '../components/UndoToast';
 import { useVaultData } from '../context/VaultDataContext';
 import type { Accessory, Ammo, Firearm, ReloadingComponent, StorageLocation } from '../types';
-import { parseStorageUri } from '../utils/BarcodeEngine';
-import { assignItemToStorage, saveStorageLocations } from '../utils/StorageSync';
+import { assignItemToStorage, parseStorageUri, saveStorageLocations } from '../utils/StorageSync';
 import { getStoredTheme, ThemeConfig } from '../utils/themeEngine';
 
 export { renderAccessoryIcon };
@@ -27,6 +26,8 @@ export const StorageOrganizer = () => {
     accessories: vaultAccessories,
     ammoList: vaultAmmoList,
     components: vaultComponents,
+    isLoaded: vaultLoaded,
+    refreshData,
   } = useVaultData();
 
   const [locations, setLocations] = useState<StorageLocation[]>(() => vaultLocations || []);
@@ -36,12 +37,13 @@ export const StorageOrganizer = () => {
   const [components, setComponents] = useState<ReloadingComponent[]>(() => vaultComponents || []);
 
   useEffect(() => {
-    if (vaultLocations && vaultLocations.length > 0) setLocations(vaultLocations);
-    if (vaultFirearms && vaultFirearms.length > 0) setFirearms(vaultFirearms);
-    if (vaultAccessories && vaultAccessories.length > 0) setAccessories(vaultAccessories);
-    if (vaultAmmoList && vaultAmmoList.length > 0) setAmmoList(vaultAmmoList);
-    if (vaultComponents && vaultComponents.length > 0) setComponents(vaultComponents);
-  }, [vaultLocations, vaultFirearms, vaultAccessories, vaultAmmoList, vaultComponents]);
+    if (!vaultLoaded) return;
+    setLocations(vaultLocations || []);
+    setFirearms(vaultFirearms || []);
+    setAccessories(vaultAccessories || []);
+    setAmmoList(vaultAmmoList || []);
+    setComponents(vaultComponents || []);
+  }, [vaultLoaded, vaultLocations, vaultFirearms, vaultAccessories, vaultAmmoList, vaultComponents]);
 
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => getStoredTheme());
   const [showValuations, setShowValuations] = useState<boolean>(() => {
@@ -110,6 +112,7 @@ export const StorageOrganizer = () => {
         await window.api.addStorageLocation(loc);
       }
       await loadData();
+      await refreshData(true);
       setIsAddModalOpen(false);
       setEditingLocation(null);
     }
@@ -128,11 +131,13 @@ export const StorageOrganizer = () => {
       await window.api.deleteStorageLocation(id);
       if (inspectingLocationId === id) setInspectingLocationId(null);
       await loadData();
+      await refreshData(true);
       showUndo(`Deleted storage location "${targetLoc.name}"`, async () => {
         if (window.api?.addStorageLocation) {
           const { id: _oldId, ...rest } = targetLoc;
           await window.api.addStorageLocation(rest as StorageLocation);
           await loadData();
+          await refreshData(true);
         }
       });
     }
@@ -151,17 +156,19 @@ export const StorageOrganizer = () => {
     const updated = assignItemToStorage(type, itemId, locationId, locations);
     await saveStorageLocations(updated);
     await loadData();
+    await refreshData(true);
     setAssignModal(null);
   };
 
   const handleUnassignItem = async (
-    locationId: number,
+    _locationId: number,
     type: 'firearm' | 'accessory' | 'ammo' | 'component',
     itemId: number
   ) => {
     const updated = assignItemToStorage(type, itemId, null, locations);
     await saveStorageLocations(updated);
     await loadData();
+    await refreshData(true);
   };
 
   // Pre-indexed lookup maps for instant O(1) item retrieval
@@ -202,10 +209,10 @@ export const StorageOrganizer = () => {
     [locations]
   );
 
-  const activeLocation = useMemo(
-    () => locations.find((l) => Number(l.id) === Number(inspectingLocationId)) || null,
-    [locations, inspectingLocationId]
-  );
+  const activeLocation = useMemo(() => {
+    if (inspectingLocationId === null) return null;
+    return locations.find((l) => Number(l.id) === Number(inspectingLocationId)) || null;
+  }, [locations, inspectingLocationId]);
 
   const activeFirearms = useMemo(() => {
     if (!activeLocation?.firearmIds) return [];
@@ -248,9 +255,9 @@ export const StorageOrganizer = () => {
     if (!searchFilter) return true;
     const q = searchFilter.toLowerCase();
     return (
-      l.name.toLowerCase().includes(q) ||
+      (l.name || '').toLowerCase().includes(q) ||
       (l.notes && l.notes.toLowerCase().includes(q)) ||
-      l.type.toLowerCase().includes(q)
+      (l.type || '').toLowerCase().includes(q)
     );
   });
 

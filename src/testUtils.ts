@@ -41,7 +41,6 @@ export const mockWindowApi = () => {
       .fn()
       .mockResolvedValue({ success: true, firearm_rounds: 50, ammo_remaining: 150 }),
     completeMaintenanceTask: vi.fn().mockResolvedValue(true),
-    savePhoto: vi.fn().mockResolvedValue('/path/to/mock_photo.jpg'),
     getAmmo: vi.fn().mockResolvedValue([]),
     getAccessories: vi.fn().mockResolvedValue([]),
     getComponents: vi.fn().mockResolvedValue([]),

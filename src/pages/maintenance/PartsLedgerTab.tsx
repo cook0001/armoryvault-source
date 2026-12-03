@@ -2,6 +2,7 @@ import { Calendar, ExternalLink, FileText, History, Search } from 'lucide-react'
 import React, { memo, useMemo } from 'react';
 import type { Firearm, MaintenanceLog } from '@/types';
 import { formatCurrency, parseCurrency } from '@/utils/currency';
+import { maskValue, usePrivacyMode } from '@/utils/themeEngine';
 
 interface PartsLedgerTabProps {
   masterServiceHistory: { firearm: Firearm; log: MaintenanceLog }[];
@@ -25,18 +26,19 @@ export const PartsLedgerTab: React.FC<PartsLedgerTabProps> = memo(
     onNavigateDetails,
     onGenerateWorkOrder,
   }) => {
+    const privacyMode = usePrivacyMode();
     // Filtered service history computed inside tab
     const filteredServiceHistory = useMemo(() => {
       const q = searchQuery.trim().toLowerCase();
       return masterServiceHistory.filter((item) => {
         const matchesSearch =
           !q ||
-          item.firearm.make.toLowerCase().includes(q) ||
-          item.firearm.model.toLowerCase().includes(q) ||
-          item.firearm.serial_number?.toLowerCase().includes(q) ||
-          item.log.repaired_part?.toLowerCase().includes(q) ||
-          item.log.installed_part_details?.toLowerCase().includes(q) ||
-          item.log.notes?.toLowerCase().includes(q);
+          (item.firearm.make || '').toLowerCase().includes(q) ||
+          (item.firearm.model || '').toLowerCase().includes(q) ||
+          (item.firearm.serial_number || '').toLowerCase().includes(q) ||
+          (item.log.repaired_part || '').toLowerCase().includes(q) ||
+          (item.log.installed_part_details || '').toLowerCase().includes(q) ||
+          (item.log.notes || '').toLowerCase().includes(q);
 
         const matchesType = historyTypeFilter === 'all' || item.log.type === historyTypeFilter;
 
@@ -106,7 +108,7 @@ export const PartsLedgerTab: React.FC<PartsLedgerTabProps> = memo(
             >
               Filtered Log Spend:{' '}
               <strong style={{ color: '#34d399', fontSize: '1.05rem' }}>
-                {formatCurrency(totalFilteredSpend)}
+                {maskValue(formatCurrency(totalFilteredSpend), 'currency', privacyMode)}
               </strong>
             </div>
           )}
@@ -231,7 +233,7 @@ export const PartsLedgerTab: React.FC<PartsLedgerTabProps> = memo(
                             color: log.cost ? '#34d399' : 'var(--text-secondary)',
                           }}
                         >
-                          {log.cost ? formatCurrency(log.cost) : '—'}
+                          {log.cost ? maskValue(formatCurrency(log.cost), 'currency', privacyMode) : '—'}
                         </td>
                       )}
 

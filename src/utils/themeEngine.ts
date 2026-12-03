@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 export type ThemeMode = 'dark' | 'light';
 export type UiDensity = 'comfortable' | 'compact';
 
@@ -113,4 +115,23 @@ export const maskValue = (
     default:
       return '••••••••';
   }
+};
+
+export const usePrivacyMode = (): boolean => {
+  const [privacyMode, setPrivacyMode] = useState<boolean>(() => getStoredTheme().privacyMode);
+
+  useEffect(() => {
+    const handleThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<ThemeConfig>).detail;
+      if (detail && typeof detail.privacyMode === 'boolean') {
+        setPrivacyMode(detail.privacyMode);
+      } else {
+        setPrivacyMode(getStoredTheme().privacyMode);
+      }
+    };
+    window.addEventListener('armoryvault-theme-change', handleThemeChange);
+    return () => window.removeEventListener('armoryvault-theme-change', handleThemeChange);
+  }, []);
+
+  return privacyMode;
 };

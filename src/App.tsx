@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { UndoToastProvider } from './components/UndoToast';
 import { VaultDataProvider } from './context/VaultDataContext';
 import { VaultLogin } from './pages/VaultLogin';
+import { useVaultStore } from './store/vaultStore';
 
 const Dashboard = React.lazy(() =>
   import('./pages/Dashboard').then((m) => ({ default: m.Dashboard }))
@@ -106,6 +107,12 @@ function App() {
   }, []);
 
   const lockVault = useCallback(async () => {
+    if (autoLockTimer.current) {
+      clearTimeout(autoLockTimer.current);
+      autoLockTimer.current = null;
+    }
+    lastActivityRef.current = 0;
+    useVaultStore.getState().clearStore();
     if (window.api?.lockVault) {
       await window.api.lockVault();
     }
@@ -119,9 +126,13 @@ function App() {
     if (now - lastActivityRef.current < 5000 && autoLockTimer.current) return;
     lastActivityRef.current = now;
 
-    if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
+    if (autoLockTimer.current) {
+      clearTimeout(autoLockTimer.current);
+      autoLockTimer.current = null;
+    }
     if (!isLocked) {
       autoLockTimer.current = setTimeout(() => {
+        autoLockTimer.current = null;
         lockVault();
       }, AUTO_LOCK_MS);
     }
@@ -139,7 +150,10 @@ function App() {
     return () => {
       passiveEvents.forEach((e) => window.removeEventListener(e, resetAutoLock));
       nonPassiveEvents.forEach((e) => window.removeEventListener(e, resetAutoLock));
-      if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
+      if (autoLockTimer.current) {
+        clearTimeout(autoLockTimer.current);
+        autoLockTimer.current = null;
+      }
     };
   }, [isLocked, resetAutoLock]);
 

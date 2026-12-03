@@ -7,6 +7,56 @@ import {
   type TransformationResult,
 } from "./csvImport";
 
+const stripCommas = (val: unknown): string => String(val ?? '').replace(/,/g, '').trim();
+
+const parseCleanInt = (val: unknown, fallback = 0): number => {
+  const cleaned = stripCommas(val);
+  if (!cleaned) return fallback;
+  const parsed = Number.parseInt(cleaned, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const parseCleanFloat = (val: unknown): number | undefined => {
+  const cleaned = stripCommas(val);
+  if (!cleaned) return undefined;
+  const parsed = Number.parseFloat(cleaned);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const CANONICAL_ACCESSORY_TYPES: Accessory['type'][] = [
+  'Optic',
+  'Suppressor',
+  'Light',
+  'Magazine',
+  'Holster',
+  'Mount',
+  'Sling',
+  'Stock',
+  'Chassis',
+  'Belt',
+  'Other',
+];
+
+const normalizeAccessoryType = (raw?: string): Accessory['type'] => {
+  const clean = (raw || '').trim().toLowerCase();
+  if (!clean) return 'Other';
+  const exact = CANONICAL_ACCESSORY_TYPES.find((t) => t.toLowerCase() === clean);
+  if (exact) return exact;
+  if (clean.includes('optic') || clean.includes('scope') || clean.includes('red dot')) return 'Optic';
+  if (clean.includes('suppressor') || clean.includes('silencer') || clean.includes('can')) return 'Suppressor';
+  if (clean.includes('light') || clean.includes('laser')) return 'Light';
+  if (clean.includes('mag')) return 'Magazine';
+  if (clean.includes('holster')) return 'Holster';
+  if (clean.includes('mount') || clean.includes('ring')) return 'Mount';
+  if (clean.includes('sling')) return 'Sling';
+  if (clean.includes('stock')) return 'Stock';
+  if (clean.includes('chassis')) return 'Chassis';
+  if (clean.includes('belt')) return 'Belt';
+  return 'Other';
+};
+
+const mappedFirearmFields = new WeakMap<Partial<Firearm>, Set<string>>();
+
 /**
  * Transforms raw CSV rows into typed Firearm objects based on column mappings.
  */
@@ -26,11 +76,16 @@ export const transformFirearmsRows = (
   rawRows.forEach((row, index) => {
     const rowNum = index + 1;
     const item: any = {};
+    const present = new Set<string>();
 
     for (const [csvCol, val] of Object.entries(row)) {
       const target = mapLookup.get(csvCol);
       if (!target || val === undefined || val === null) continue;
-      item[target] = val.trim();
+      const trimmed = val.trim();
+      item[target] = trimmed;
+      if (trimmed !== '') {
+        present.add(target);
+      }
     }
 
     // Required check: Make or Model must exist
@@ -41,6 +96,17 @@ export const transformFirearmsRows = (
         message: 'Missing both Make/Manufacturer and Model.',
       });
       return;
+    }
+
+    const soldDerived = Boolean(
+      item.sold_date ||
+        item.sold_to_name ||
+        (item.sold_price !== undefined &&
+          item.sold_price !== null &&
+          String(item.sold_price).trim() !== '')
+    );
+    if (present.has('is_sold') || soldDerived) {
+      present.add('is_sold');
     }
 
     const firearm: Partial<Firearm> = {
@@ -57,7 +123,7 @@ export const transformFirearmsRows = (
       purchase_price: item.purchase_price ? parseCurrencyOrNull(item.purchase_price) : null,
       purchased_from: item.purchased_from || '',
       notes: item.notes || '',
-      round_count: item.round_count ? parseInt(item.round_count, 10) || 0 : 0,
+      round_count: item.round_count ? parseCleanInt(item.round_count, 0) : 0,
       is_sold:
         item.is_sold === true ||
         ['sold', 'yes', 'true', 'disposed', '1'].includes(
@@ -65,13 +131,7 @@ export const transformFirearmsRows = (
             .toLowerCase()
             .trim()
         ) ||
-        Boolean(
-          item.sold_date ||
-            item.sold_to_name ||
-            (item.sold_price !== undefined &&
-              item.sold_price !== null &&
-              String(item.sold_price).trim() !== '')
-        ),
+        soldDerived,
       sold_date: item.sold_date ? standardizeDate(item.sold_date) : '',
       sold_price: item.sold_price ? parseCurrencyOrNull(item.sold_price) : null,
       sold_to_name: item.sold_to_name || '',
@@ -89,6 +149,7 @@ export const transformFirearmsRows = (
       });
     }
 
+    mappedFirearmFields.set(firearm, present);
     valid.push(firearm as Firearm);
   });
 
@@ -130,32 +191,47 @@ export const transformAmmoRows = (
       return;
     }
 
-    const qty = item.quantity ? parseInt(item.quantity.replace(/[^0-9]/g, ''), 10) || 0 : 0;
+    const rpb = item.rounds_per_box ? parseCleanInt(item.rounds_per_box, 0) : 0;
+    const boxes = item.boxes ? parseCleanInt(item.boxes, 0) : 0;
+    const explicitQty = item.quantity ? parseCleanInt(item.quantity, 0) : 0;
+    const qty = explicitQty > 0 ? explicitQty : boxes > 0 && rpb > 0 ? boxes * rpb : 0;
+
     const boxPrice = item.box_price ? parseCurrency(item.box_price) : 0;
-    const rpb = item.rounds_per_box ? parseInt(item.rounds_per_box, 10) || 0 : 0;
     const cpr = item.cost_per_round
       ? parseCurrency(item.cost_per_round)
       : rpb > 0 && boxPrice > 0
         ? boxPrice / rpb
         : 0;
 
+    const normalizedRawType = String(item.type || '').toLowerCase().trim();
+    const ammoType: 'factory' | 'handload' =
+      normalizedRawType === 'handload' ||
+      normalizedRawType === 'reload' ||
+      normalizedRawType === 'custom' ||
+      Boolean(item.powder || item.powderCharge)
+        ? 'handload'
+        : 'factory';
+
+    const parsedGrain =
+      item.grain_weight || item.grain
+        ? parseCleanInt(item.grain_weight || item.grain, 0)
+        : undefined;
+
     const ammo: Partial<Ammo> = {
       caliber: item.caliber || 'Unknown Caliber',
       manufacturer: item.manufacturer || 'Generic',
-      type: item.type === 'handload' || item.powder || item.powderCharge ? 'handload' : 'factory',
+      type: ammoType,
       count: qty,
-      grain:
-        item.grain_weight || item.grain
-          ? parseInt(item.grain_weight || item.grain, 10) || 0
-          : undefined,
+      grain: parsedGrain,
       projectile: item.bullet_type || item.projectile || 'FMJ',
       bullet_manufacturer: item.bullet_manufacturer || undefined,
       powder: item.powder || undefined,
-      powderCharge: item.powderCharge ? parseFloat(item.powderCharge) || undefined : undefined,
+      powderCharge: parseCleanFloat(item.powderCharge),
       primer: item.primer || undefined,
       primer_type: item.primer_type || undefined,
       brass: item.brass || undefined,
-      oal: item.oal ? parseFloat(item.oal) || undefined : undefined,
+      oal: parseCleanFloat(item.oal),
+      boxPrice: boxPrice > 0 ? boxPrice : undefined,
       costPerRound: cpr > 0 ? cpr : undefined,
       notes: item.notes || '',
     };
@@ -191,19 +267,23 @@ export const transformComponentRows = (
       item[target] = val.trim();
     }
 
-    let type = (item.type || 'powder').toLowerCase();
-    if (type.includes('primer')) type = 'primer';
-    else if (type.includes('bullet') || type.includes('projectile')) type = 'bullet';
-    else if (type.includes('brass') || type.includes('case')) type = 'brass';
-    else type = 'powder';
+    const rawType = (item.type || 'powder').toLowerCase();
+    let type: ReloadingComponent['type'] = 'Powder';
+    if (rawType.includes('primer')) type = 'Primer';
+    else if (rawType.includes('bullet') || rawType.includes('projectile')) type = 'Bullet';
+    else if (rawType.includes('brass') || rawType.includes('case')) type = 'Brass';
+
+    const parsedQty = parseCleanFloat(item.quantity) ?? 0;
 
     const comp: Partial<ReloadingComponent> = {
-      type: type as any,
+      type,
       manufacturer: item.manufacturer || 'Unknown',
       name: item.name || item.model || 'Component',
       caliber: item.caliber || '',
-      quantity: item.quantity ? parseFloat(item.quantity) || 0 : 0,
-      weightUnit: (item.unit || item.weightUnit || (type === 'powder' ? 'lbs' : 'grains')) as any,
+      quantity: parsedQty,
+      ...(type === 'Powder'
+        ? { weightUnit: (item.unit || item.weightUnit || 'lbs') as any }
+        : {}),
       cost: item.cost ? parseCurrency(item.cost) : 0,
       notes: item.notes || '',
     };
@@ -250,7 +330,7 @@ export const transformAccessoryRows = (
     }
 
     const acc: Partial<Accessory> = {
-      type: (item.type as any) || 'Other',
+      type: normalizeAccessoryType(item.type),
       manufacturer: item.manufacturer || '',
       model: item.model || item.name || 'Accessory',
       serialNumber: item.serial_number || item.serialNumber || '',
@@ -301,9 +381,25 @@ export const resolveFirearmsDuplicates = (
       if (mode === 'skip') {
         skippedCount++;
       } else if (mode === 'update' && existing.id !== undefined) {
+        const present = mappedFirearmFields.get(item);
+        const merged: Partial<Firearm> = { ...existing, id: existing.id };
+        if (present) {
+          for (const fieldKey of present) {
+            if (fieldKey in item) {
+              (merged as any)[fieldKey] = (item as any)[fieldKey];
+            }
+          }
+        } else {
+          for (const [k, v] of Object.entries(item)) {
+            if (v !== undefined && v !== null && v !== '') {
+              (merged as any)[k] = v;
+            }
+          }
+        }
+        merged.id = existing.id;
         toUpdate.push({
           existingId: existing.id,
-          updatedItem: { ...existing, ...item, id: existing.id },
+          updatedItem: merged,
         });
       }
     } else {
@@ -315,7 +411,7 @@ export const resolveFirearmsDuplicates = (
 };
 
 /**
- * Resolves duplicates for Ammo based on caliber + manufacturer + projectile.
+ * Resolves duplicates for Ammo based on caliber + manufacturer + projectile + grain + type.
  */
 export const resolveAmmoDuplicates = (
   newAmmo: Ammo[],
@@ -326,40 +422,45 @@ export const resolveAmmoDuplicates = (
     return { toInsert: newAmmo, toUpdate: [], skippedCount: 0 };
   }
 
-  const existingMap = new Map<string, Ammo>();
-  existingAmmo.forEach((a) => {
-    const key = `${a.caliber || ''}__${a.manufacturer || ''}__${a.projectile || ''}`
+  const makeAmmoKey = (a: Partial<Ammo>): string =>
+    `${a.caliber || ''}__${a.manufacturer || ''}__${a.projectile || ''}__${a.grain ?? ''}__${(a.type || 'factory').toLowerCase()}`
       .toLowerCase()
       .trim();
-    existingMap.set(key, a);
+
+  const existingMap = new Map<string, Ammo>();
+  existingAmmo.forEach((a) => {
+    existingMap.set(makeAmmoKey(a), a);
   });
 
   const toInsert: Ammo[] = [];
-  const toUpdate: { existingId: number; updatedItem: Partial<Ammo> }[] = [];
+  const pendingUpdatesById = new Map<number, { existingId: number; updatedItem: Partial<Ammo> }>();
   let skippedCount = 0;
 
   newAmmo.forEach((item) => {
-    const key = `${item.caliber || ''}__${item.manufacturer || ''}__${item.projectile || ''}`
-      .toLowerCase()
-      .trim();
+    const key = makeAmmoKey(item);
     if (existingMap.has(key)) {
       const existing = existingMap.get(key)!;
       if (mode === 'skip') {
         skippedCount++;
       } else if (mode === 'update' && existing.id !== undefined) {
         const addedQty = Number(item.count) || 0;
-        toUpdate.push({
-          existingId: existing.id,
-          updatedItem: {
-            ...existing,
-            count: (Number(existing.count) || 0) + addedQty,
-          },
-        });
+        const prior = pendingUpdatesById.get(existing.id);
+        if (prior) {
+          prior.updatedItem.count = (Number(prior.updatedItem.count) || 0) + addedQty;
+        } else {
+          pendingUpdatesById.set(existing.id, {
+            existingId: existing.id,
+            updatedItem: {
+              ...existing,
+              count: (Number(existing.count) || 0) + addedQty,
+            },
+          });
+        }
       }
     } else {
       toInsert.push(item);
     }
   });
 
-  return { toInsert, toUpdate, skippedCount };
+  return { toInsert, toUpdate: Array.from(pendingUpdatesById.values()), skippedCount };
 };

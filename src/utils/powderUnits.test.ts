@@ -50,4 +50,10 @@ describe('Powder Units Helper & Conversions', () => {
     const yield9mm = calcTheoreticalYield(1, 'lbs', 4.5);
     expect(yield9mm).toBe(1555);
   });
+
+  it('carries remOz >= 16 into whole pounds in compound format', () => {
+    const nearTwoLbs = formatPowderMultiUnit(13999, 'grains');
+    expect(nearTwoLbs.compound).not.toContain('16 oz');
+    expect(nearTwoLbs.compound).toContain('2 lbs');
+  });
 });

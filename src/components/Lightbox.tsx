@@ -10,12 +10,19 @@ interface LightboxProps {
 }
 
 export const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex = 0, onClose }) => {
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [currentIndex, setCurrentIndex] = useState(
+    Math.max(0, Math.min(initialIndex, Math.max(0, images.length - 1)))
+  );
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const panStartRef = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, images.length - 1)));
+    setCurrentIndex(clamped);
+  }, [initialIndex, images.length]);
 
   // Reset zoom & pan when image changes
   useEffect(() => {

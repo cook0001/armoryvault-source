@@ -22,7 +22,7 @@ import {
   Target,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AutocompleteInput } from '../components/AutocompleteInput';
 import {
@@ -64,6 +64,7 @@ export const Dashboard = () => {
     accessories: vaultAccessories,
     components: vaultComponents,
     storageLocations: vaultStorageLocations,
+    isLoaded: vaultLoaded,
   } = useVaultData();
 
   const [firearms, setFirearms] = useState<Firearm[]>(() => vaultFirearms || []);
@@ -75,13 +76,13 @@ export const Dashboard = () => {
   );
 
   useEffect(() => {
-    if (vaultFirearms && vaultFirearms.length > 0) setFirearms(vaultFirearms);
-    if (vaultAmmoList && vaultAmmoList.length > 0) setAmmoList(vaultAmmoList);
-    if (vaultAccessories && vaultAccessories.length > 0) setAccessories(vaultAccessories);
-    if (vaultComponents && vaultComponents.length > 0) setComponents(vaultComponents);
-    if (vaultStorageLocations && vaultStorageLocations.length > 0)
-      setStorageLocations(vaultStorageLocations);
-  }, [vaultFirearms, vaultAmmoList, vaultAccessories, vaultComponents, vaultStorageLocations]);
+    if (!vaultLoaded) return;
+    setFirearms(vaultFirearms || []);
+    setAmmoList(vaultAmmoList || []);
+    setAccessories(vaultAccessories || []);
+    setComponents(vaultComponents || []);
+    setStorageLocations(vaultStorageLocations || []);
+  }, [vaultLoaded, vaultFirearms, vaultAmmoList, vaultAccessories, vaultComponents, vaultStorageLocations]);
 
   // Theme & Personalization Engine state
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => getStoredTheme());
@@ -119,7 +120,7 @@ export const Dashboard = () => {
             name: `${f.make} ${f.model}`,
             serial: f.serial_number,
             type: f.nfa_type || 'NFA Registered',
-            value: Number(f.purchase_price) || 0,
+            value: parseCurrency(f.purchase_price),
             image_path: f.image_path || f.photos?.[0] || '',
           })),
         ...accessories
@@ -128,7 +129,7 @@ export const Dashboard = () => {
             name: `${a.manufacturer} ${a.model}`.trim(),
             serial: a.serialNumber || '',
             type: a.nfa_type || a.type || 'NFA Accessory',
-            value: Number(a.value) || 0,
+            value: parseCurrency(a.value) * (Number(a.quantity) || 1),
             image_path: a.photo || a.photos?.[0] || '',
           })),
       ];
@@ -172,11 +173,11 @@ export const Dashboard = () => {
             (a) =>
               a.type?.toLowerCase().includes('optic') || a.type?.toLowerCase().includes('scope')
           )
-          .reduce((s, a) => s + (Number(a.value) || 0), 0)
+          .reduce((s, a) => s + parseCurrency(a.value) * (Number(a.quantity) || 1), 0)
           .toLocaleString('en-US', { minimumFractionDigits: 2 }),
         nfa_count: nfaItems.length,
         nfa_val: nfaItems
-          .reduce((s, n) => s + (Number(n.value) || 0), 0)
+          .reduce((s, n) => s + parseCurrency(n.value), 0)
           .toLocaleString('en-US', { minimumFractionDigits: 2 }),
         accessories_count: accessories.length,
         accessories_val: accessoriesVal.toLocaleString('en-US', {
@@ -192,16 +193,16 @@ export const Dashboard = () => {
           condition: f.condition || 'Excellent',
           finish: f.finish || 'Standard',
           purchase_date: f.purchase_date || 'N/A',
-          purchase_price: (Number(f.purchase_price) || 0).toLocaleString('en-US', {
+          purchase_price: parseCurrency(f.purchase_price).toLocaleString('en-US', {
             minimumFractionDigits: 2,
           }),
-          replacement_price: ((Number(f.purchase_price) || 0) * 1.15).toLocaleString('en-US', {
+          replacement_price: (parseCurrency(f.purchase_price) * 1.15).toLocaleString('en-US', {
             minimumFractionDigits: 2,
           }),
           round_count:
             f.logs
               ?.filter((l) => l.type === 'Range')
-              .reduce((sum, l) => sum + (l.rounds_fired || 0), 0) ||
+              .reduce((sum, l) => sum + (Number(l.rounds_fired) || 0), 0) ||
             (f as any).round_count ||
             0,
           image_path: f.image_path || f.photos?.[0] || '',
@@ -218,7 +219,8 @@ export const Dashboard = () => {
       }
     } catch (err: any) {
       console.error('Error generating insurance binder:', err);
-      alert('Failed to generate insurance binder: ' + err.message);
+      const errMsg = typeof err === 'string' ? err : err?.message || String(err);
+      alert('Failed to generate insurance binder: ' + errMsg);
     } finally {
       setIsExportingBinder(false);
     }
@@ -226,6 +228,17 @@ export const Dashboard = () => {
 
   useEffect(() => {
     loadData(false);
+    if (window.api?.getConfig) {
+      Promise.all([
+        window.api.getConfig('showCollectionAnalytics'),
+        window.api.getConfig('showStorageValuations'),
+      ])
+        .then(([showAnalytics, showVals]) => {
+          if (typeof showAnalytics === 'boolean') setShowCollectionAnalytics(showAnalytics);
+          if (typeof showVals === 'boolean') setShowStorageValuations(showVals);
+        })
+        .catch(() => {});
+    }
     const handleReload = () => loadData(true);
     const handleThemeChange = (e: any) => {
       if (e?.detail) {
@@ -241,7 +254,7 @@ export const Dashboard = () => {
   }, []);
 
   const loadData = async (force = false) => {
-    if (!force && vaultFirearms && vaultFirearms.length > 0) {
+    if (!force && vaultLoaded && vaultFirearms) {
       setFirearms(vaultFirearms);
       if (vaultAmmoList) setAmmoList(vaultAmmoList);
       if (vaultAccessories) setAccessories(vaultAccessories);
@@ -263,15 +276,6 @@ export const Dashboard = () => {
       setAccessories(accsData || []);
       setComponents(compsData || []);
       setStorageLocations(locsData || []);
-
-      if (window.api.getConfig) {
-        const [showAnalytics, showVals] = await Promise.all([
-          window.api.getConfig('showCollectionAnalytics'),
-          window.api.getConfig('showStorageValuations'),
-        ]);
-        if (typeof showAnalytics === 'boolean') setShowCollectionAnalytics(showAnalytics);
-        if (typeof showVals === 'boolean') setShowStorageValuations(showVals);
-      }
     }
   };
 
@@ -307,14 +311,42 @@ export const Dashboard = () => {
 
   const getDirtyRounds = (f: Firearm) => {
     if (!f.logs || f.logs.length === 0) return 0;
-    const cleaningLogs = f.logs
-      .filter((l) => l.type === 'Cleaning')
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const lastCleaningDate = cleaningLogs.length > 0 ? new Date(cleaningLogs[0].date).getTime() : 0;
 
-    return f.logs
-      .filter((l) => l.type === 'Range' && new Date(l.date).getTime() >= lastCleaningDate)
-      .reduce((sum, l) => sum + (l.rounds_fired || 0), 0);
+    let latestCleanIdx = -1;
+    let latestCleanTime = -Infinity;
+    let latestCleanId = -Infinity;
+
+    f.logs.forEach((l, idx) => {
+      if (l.type !== 'Cleaning') return;
+      const t = l.date ? new Date(l.date).getTime() : NaN;
+      const validTime = Number.isNaN(t) ? 0 : t;
+      const lid = Number(l.id) || 0;
+      if (
+        validTime > latestCleanTime ||
+        (validTime === latestCleanTime && (lid > latestCleanId || (lid === latestCleanId && idx > latestCleanIdx)))
+      ) {
+        latestCleanTime = validTime;
+        latestCleanId = lid;
+        latestCleanIdx = idx;
+      }
+    });
+
+    if (latestCleanIdx === -1) {
+      return f.logs
+        .filter((l) => l.type === 'Range')
+        .reduce((sum, l) => sum + (Number(l.rounds_fired) || 0), 0);
+    }
+
+    return f.logs.reduce((sum, l, idx) => {
+      if (l.type !== 'Range') return sum;
+      const t = l.date ? new Date(l.date).getTime() : NaN;
+      const validTime = Number.isNaN(t) ? 0 : t;
+      const lid = Number(l.id) || 0;
+      const isAfter =
+        validTime > latestCleanTime ||
+        (validTime === latestCleanTime && (lid > latestCleanId || (lid === latestCleanId && idx > latestCleanIdx)));
+      return isAfter ? sum + (Number(l.rounds_fired) || 0) : sum;
+    }, 0);
   };
 
   const isVintageFirearm = (f: Firearm) => {
@@ -334,11 +366,11 @@ export const Dashboard = () => {
   const totalLifetimeRounds = firearms.reduce((sum, f) => sum + getLifetimeRounds(f), 0);
 
   const totalInvested = firearms.reduce((acc, f) => {
-    const logsCost = f.logs?.reduce((sum, log) => sum + (Number(log.cost) || 0), 0) || 0;
-    return acc + (Number(f.purchase_price) || 0) + logsCost;
+    const logsCost = f.logs?.reduce((sum, log) => sum + parseCurrency(log.cost), 0) || 0;
+    return acc + parseCurrency(f.purchase_price) + logsCost;
   }, 0);
   const totalSoldValue = firearms.reduce(
-    (acc, f) => acc + (f.is_sold ? Number(f.sold_price) || 0 : 0),
+    (acc, f) => acc + (f.is_sold ? parseCurrency(f.sold_price) : 0),
     0
   );
 
@@ -348,6 +380,7 @@ export const Dashboard = () => {
       number,
       { lifetime: number; dirty: number; threshold: number; wearPct: number; isDue: boolean }
     >();
+    const nowMs = Date.now();
     for (const f of firearms) {
       if (f.id !== undefined) {
         const lifetime = getLifetimeRounds(f);
@@ -359,7 +392,18 @@ export const Dashboard = () => {
           if (f.maintenance_schedules && f.maintenance_schedules.length > 0) {
             isDue = f.maintenance_schedules.some((s) => {
               const roundsSince = lifetime - (s.last_performed_rounds || 0);
-              return roundsSince >= (s.interval_rounds || 3000);
+              if (s.interval_rounds && roundsSince >= s.interval_rounds) return true;
+              if (s.interval_days && s.interval_days > 0) {
+                const refStr = s.last_performed_date || f.purchase_date;
+                if (refStr) {
+                  const refMs = new Date(refStr).getTime();
+                  if (!Number.isNaN(refMs)) {
+                    const daysElapsed = Math.floor((nowMs - refMs) / (1000 * 60 * 60 * 24));
+                    if (daysElapsed >= s.interval_days) return true;
+                  }
+                }
+              }
+              return false;
             });
           }
           if (!isDue && dirty >= threshold) {
@@ -494,8 +538,10 @@ export const Dashboard = () => {
     setVisibleCount(36);
   }, [search, filterSold, categoryChip, sortKey, sortDir]);
 
+  const hasMore = visibleCount < sorted.length;
+
   useEffect(() => {
-    if (!loadMoreRef.current || typeof IntersectionObserver === 'undefined') return;
+    if (!hasMore || !loadMoreRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting) {
@@ -506,7 +552,7 @@ export const Dashboard = () => {
     );
     observer.observe(loadMoreRef.current);
     return () => observer.disconnect();
-  }, [sorted.length]);
+  }, [sorted.length, hasMore, viewMode]);
 
   const visibleFirearms = useMemo(() => {
     return sorted.slice(0, visibleCount);

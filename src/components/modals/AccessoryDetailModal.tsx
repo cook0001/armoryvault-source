@@ -30,6 +30,7 @@ import { StorageBadge } from '@/components/StorageBadge';
 import { Accessory, Firearm, StorageLocation } from '@/types';
 import { formatCurrency, parseCurrency } from '@/utils/currency';
 import { getItemStorageLocation } from '@/utils/StorageSync';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface AccessoryDetailModalProps {
   isOpen: boolean;
@@ -129,6 +130,8 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
     }
   }, [isOpen]);
 
+  useEscapeKey(isOpen, onClose, activePhotoIndex === null);
+
   if (!isOpen || !accessory) return null;
 
   const typeStyle = getAccessoryTypeColor(accessory.type);
@@ -184,7 +187,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              background: 'rgba(15, 23, 42, 0.95)',
+              background: 'var(--bg-secondary)',
             }}
           >
             <div
@@ -475,7 +478,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.magnification && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -499,7 +502,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.lumens && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -523,7 +526,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.ratedCalibers && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -547,7 +550,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.caliber && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -569,7 +572,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.capacity && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -594,7 +597,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.stockType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -618,7 +621,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.actionInlet && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -642,7 +645,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.bufferTubeType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -666,7 +669,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.tcForendSpacing && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -690,7 +693,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.lengthOfPull && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -714,7 +717,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.combHeight && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -738,7 +741,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.magCompatibility && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -762,7 +765,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.forendRail && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -786,7 +789,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.isFolding && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -811,7 +814,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.beltType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -835,7 +838,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.dropLoopType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -859,7 +862,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {(accessory.cartridgeLoopCaliber || accessory.cartridgeLoopCount) && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -884,7 +887,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.beltWidth && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -908,7 +911,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.buckleType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -932,7 +935,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.stiffenerCore && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -956,7 +959,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.attachmentSystem && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -980,7 +983,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.waistSize && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1002,7 +1005,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.innerBeltType && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1024,7 +1027,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.colorPattern && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1046,7 +1049,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.material && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1068,7 +1071,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.weight && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1090,7 +1093,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.serialNumber && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1114,7 +1117,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
                 {accessory.purchaseDate && (
                   <div
                     style={{
-                      background: 'rgba(0,0,0,0.25)',
+                      background: 'var(--bg-subtle)',
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(255,255,255,0.05)',
@@ -1135,7 +1138,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
 
                 <div
                   style={{
-                    background: 'rgba(0,0,0,0.25)',
+                    background: 'var(--bg-subtle)',
                     padding: '0.75rem',
                     borderRadius: '8px',
                     border: '1px solid rgba(255,255,255,0.05)',
@@ -1163,7 +1166,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
 
                 <div
                   style={{
-                    background: 'rgba(0,0,0,0.25)',
+                    background: 'var(--bg-subtle)',
                     padding: '0.75rem',
                     borderRadius: '8px',
                     border: '1px solid rgba(255,255,255,0.05)',
@@ -1426,7 +1429,7 @@ export const AccessoryDetailModal: React.FC<AccessoryDetailModalProps> = ({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              background: 'rgba(15, 23, 42, 0.95)',
+              background: 'var(--bg-secondary)',
               gap: '0.75rem',
               flexWrap: 'wrap',
             }}

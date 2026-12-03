@@ -47,8 +47,8 @@ pub fn run() {
             let _ = app;
             Ok(())
         })
-        .on_window_event(|_window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 AppPaths::clear_temp_view_dir();
             }
         })
@@ -116,8 +116,6 @@ pub fn run() {
             // Media, Documents & Files
             save_base64_photo,
             save_base64_document,
-            save_photo,
-            save_document,
             select_and_save_photo,
             select_and_save_document,
             select_csv_file,

@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle, Gauge, Target, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Firearm, OpticZeroRecord } from '@/types';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface OpticZeroModalProps {
   isOpen: boolean;
@@ -66,6 +67,8 @@ export const OpticZeroModal: React.FC<OpticZeroModalProps> = ({
     }
   }, [isOpen, existingRecord]);
 
+  useEscapeKey(isOpen, onClose, !isSubmitting);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,6 +84,7 @@ export const OpticZeroModal: React.FC<OpticZeroModalProps> = ({
     try {
       const record: OpticZeroRecord = {
         id: existingRecord?.id || `zero_${Date.now()}`,
+        accessoryId: existingRecord?.accessoryId,
         opticName: opticName.trim(),
         ringTorqueInLbs: ringTorque.trim() ? Number.parseFloat(ringTorque) : undefined,
         baseTorqueInLbs: baseTorque.trim() ? Number.parseFloat(baseTorque) : undefined,
@@ -150,7 +154,11 @@ export const OpticZeroModal: React.FC<OpticZeroModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Optic Name Card */}
           <div className="form-section-card">
             <div className="form-group">
@@ -283,6 +291,7 @@ export const OpticZeroModal: React.FC<OpticZeroModalProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+          </div>
           </div>
 
           {/* Modal Footer */}

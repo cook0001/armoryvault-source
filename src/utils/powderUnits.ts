@@ -78,9 +78,13 @@ export const formatPowderMultiUnit = (amount: number, unit?: string): PowderMult
   const oz = Number((grains / GRAINS_PER_OUNCE).toFixed(2));
 
   // Compound format: e.g. "1 lb 8 oz (10,500 gr)" or "8.5 oz (3,718 gr)"
-  const wholeLbs = Math.floor(grains / GRAINS_PER_POUND);
+  let wholeLbs = Math.floor(grains / GRAINS_PER_POUND);
   const remGrains = grains - wholeLbs * GRAINS_PER_POUND;
-  const remOz = Number((remGrains / GRAINS_PER_OUNCE).toFixed(1));
+  let remOz = Number((remGrains / GRAINS_PER_OUNCE).toFixed(1));
+  if (remOz >= OUNCES_PER_POUND) {
+    wholeLbs += 1;
+    remOz = Number((remOz - OUNCES_PER_POUND).toFixed(1));
+  }
 
   let compound = '';
   if (wholeLbs > 0) {

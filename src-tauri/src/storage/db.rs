@@ -76,6 +76,10 @@ impl Database {
         super::importers::import_json(conn, root_json)
     }
 
+    pub fn import_json_merge(conn: &mut Connection, root_json: &Value) -> Result<(), String> {
+        super::importers::import_json_with_mode(conn, root_json, false)
+    }
+
     pub fn import_from_sqlite(conn: &mut Connection, sqlite_path: &Path) -> Result<usize, String> {
         super::importers::import_sqlite(conn, sqlite_path)
     }

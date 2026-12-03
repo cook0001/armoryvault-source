@@ -1,8 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## [4.0.2] - 2026-12-02
 
-- Removed optional sidebar section-visibility toggles (making Reloading, Maintenance, Bound Book, NFA Tracker, and Label Studio standard built-in views) and removed dead legacy companion/module CSS rules.
+### Security & Vault Hardening
+- Prevented `setup_vault` from overwriting an existing vault file, validated Argon2id KDF parameters, cleared split lock states on failed unlocks, and rejected password or recovery key changes while locked.
+- Enforced strict extension allowlists for saved photos, documents, and external file opens, normalized `local-file://` and `http://local-file.localhost/` paths, removed unused `save_photo`/`save_document` IPC commands, tightened dev CSP, and scoped `.temp_view` cleanup to the main window.
+- Hardened ZIP backup restores with RAII staging cleanup, entry/byte caps, and non-destructive JSON merge imports with fresh ID, accessory mount, and storage location remapping.
+
+### Bug Fixes & UI
+- Removed optional sidebar section-visibility toggles and dead legacy companion/module CSS rules.
+- Fixed store refresh race conditions and cleared cached store state on vault lock, and synced React page state consistently across inventory views and modals.
+- Applied Privacy Mode masking across Bound Book, NFA Tracker, Ammo, Reloading Components, Storage badges, Firearm Details, and Maintenance views.
+- Fixed CSV mid-field quote parsing, formatted-number comma handling, duplicate firearm field preservation, duplicate ammo accumulation with grain/type deduping, local date standardization, Live Preview columns, revolver/shotgun caliber profile detection, immutable accessory mount allocation/transfer, Light Mode surface/dropdown contrast, `Escape` key closing, Command Palette styles, and Batch Label Studio QR rendering/print layout.
+
+### Reliability & Tests
+- Wrapped multi-step range session, handload batch, and batch import database mutations in transactions, preserved baseline `round_count`, handled `legacy_*` maintenance completions, and made PDF serial masking UTF-8 safe.
+- Expanded Rust unit tests and Vitest regression suites across vault crypto, media allowlists, importers, CSV transformers, utilities, and modals.
 
 ## [4.0.1] - 2026-11-29
 

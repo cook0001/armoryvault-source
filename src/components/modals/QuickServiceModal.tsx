@@ -12,6 +12,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Firearm, MaintenanceLog, MaintenanceScheduleItem } from '@/types';
+import { useEscapeKey } from '@/utils/useEscapeKey';
 
 interface QuickServiceModalProps {
   isOpen: boolean;
@@ -65,21 +66,33 @@ export const QuickServiceModal: React.FC<QuickServiceModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setError(null);
+      setDate(new Date().toISOString().split('T')[0]);
+      setActionDetails('');
+      setCost('');
+      setNotes('');
+
       if (initialFirearmId) {
         setSelectedFirearmId(initialFirearmId);
-      } else if (firearms.length > 0 && selectedFirearmId === '') {
+      } else if (firearms.length > 0) {
         setSelectedFirearmId(firearms[0].id || '');
+      } else {
+        setSelectedFirearmId('');
       }
 
       if (initialTaskId) {
         setSelectedTaskId(initialTaskId);
         setTaskName(initialTaskName || '');
-      } else if (!initialTaskName) {
+        if (initialTaskId.startsWith('legacy_')) {
+          setServiceType('Cleaning');
+        }
+      } else {
         setSelectedTaskId('');
-        setTaskName(COMMON_TASKS[0]);
+        setTaskName(initialTaskName || COMMON_TASKS[0]);
       }
     }
-  }, [isOpen, initialFirearmId, initialTaskId, initialTaskName]);
+  }, [isOpen, initialFirearmId, initialTaskId, initialTaskName, firearms]);
+
+  useEscapeKey(isOpen, onClose, !isSubmitting);
 
   if (!isOpen) return null;
 
@@ -167,9 +180,10 @@ export const QuickServiceModal: React.FC<QuickServiceModalProps> = ({
       };
 
       if (selectedTaskId && window.api && window.api.completeMaintenanceTask) {
+        const effectiveType = selectedTaskId.startsWith('legacy_') ? 'Cleaning' : serviceType;
         await window.api.completeMaintenanceTask(targetFirearm.id!, selectedTaskId, {
           date,
-          type: serviceType,
+          type: effectiveType,
           action_performed: actionDetails || taskName,
           part_details: actionDetails,
           notes,
@@ -226,7 +240,11 @@ export const QuickServiceModal: React.FC<QuickServiceModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="modal-body">
+        <form
+          onSubmit={handleSubmit}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div className="modal-body" style={{ flex: 1, minHeight: 0 }}>
           {/* Target Firearm & Procedure Card */}
           <div className="form-section-card">
             <div className="form-section-header">
@@ -387,6 +405,7 @@ export const QuickServiceModal: React.FC<QuickServiceModalProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+          </div>
           </div>
 
           {/* Modal Footer */}
