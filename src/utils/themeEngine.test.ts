@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   applyTheme,
-  DEFAULT_SECTIONS_CONFIG,
   DEFAULT_THEME_CONFIG,
   getStoredTheme,
   maskValue,
@@ -25,7 +24,7 @@ describe('ThemeEngine', () => {
       expect(theme.mode).toBe('dark');
       expect(theme.density).toBe('comfortable');
       expect(theme.privacyMode).toBe(false);
-      expect(theme.sections).toEqual(DEFAULT_SECTIONS_CONFIG);
+      expect(theme.startupRoute).toBe('/');
     });
 
     it('applies theme, density, and privacy attributes to document.documentElement', () => {
@@ -40,18 +39,46 @@ describe('ThemeEngine', () => {
       expect(document.documentElement.getAttribute('data-privacy')).toBe('true');
     });
 
-    it('persists mode, density, and optional sidebar section visibility via saveTheme', async () => {
+    it('persists mode, density, privacyMode, and startupRoute via saveTheme', async () => {
       await saveTheme({
         mode: 'light',
         density: 'compact',
-        sections: { ...DEFAULT_SECTIONS_CONFIG, nfa: false, boundBook: false },
+        privacyMode: true,
+        startupRoute: '/maintenance',
       });
       const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
       expect(stored.mode).toBe('light');
       expect(stored.density).toBe('compact');
-      expect(stored.sections.nfa).toBe(false);
-      expect(stored.sections.boundBook).toBe(false);
-      expect(stored.sections.maintenance).toBe(true);
+      expect(stored.privacyMode).toBe(true);
+      expect(stored.startupRoute).toBe('/maintenance');
+    });
+
+    it('ignores legacy sections property in stored theme config', () => {
+      localStorage.setItem(
+        THEME_STORAGE_KEY,
+        JSON.stringify({
+          mode: 'light',
+          density: 'compact',
+          privacyMode: false,
+          startupRoute: '/bound-book',
+          sections: { nfa: false, boundBook: false },
+        })
+      );
+
+      const theme = getStoredTheme();
+      expect(theme).toEqual({
+        mode: 'light',
+        density: 'compact',
+        privacyMode: false,
+        startupRoute: '/bound-book',
+      });
+      expect('sections' in theme).toBe(false);
+
+      const applied = applyTheme({
+        mode: 'dark',
+        sections: { nfa: false },
+      } as Partial<typeof theme>);
+      expect('sections' in applied).toBe(false);
     });
 
     it('resets preferences to defaults via resetThemeToDefault', async () => {
@@ -59,7 +86,7 @@ describe('ThemeEngine', () => {
         mode: 'light',
         density: 'compact',
         privacyMode: true,
-        sections: { ...DEFAULT_SECTIONS_CONFIG, reloading: false },
+        startupRoute: '/nfa-tracker',
       });
       await resetThemeToDefault();
       const theme = getStoredTheme();

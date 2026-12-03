@@ -1,21 +1,11 @@
 import {
-  AlertCircle,
-  Archive,
-  Barcode,
-  Calendar,
-  Check,
-  ChevronRight,
-  Copy,
   Layers,
   Package,
   Printer,
   QrCode,
   RefreshCw,
   Search,
-  Sliders,
-  Sparkles,
   Tag,
-  Trash2,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -44,7 +34,6 @@ export const BatchLabelStudio: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [items, setItems] = useState<PrintableItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -52,7 +41,6 @@ export const BatchLabelStudio: React.FC = () => {
   }, []);
 
   const loadInventory = async () => {
-    setIsLoading(true);
     try {
       const printableList: PrintableItem[] = [];
 
@@ -166,8 +154,6 @@ export const BatchLabelStudio: React.FC = () => {
       setSelectedItems(initialMap);
     } catch (e) {
       console.error('Failed to load inventory for Label Studio:', e);
-    } finally {
-      setIsLoading(false);
     }
   };
 

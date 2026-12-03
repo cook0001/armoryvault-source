@@ -2,7 +2,6 @@ import {
   AlertCircle,
   AlertTriangle,
   Edit,
-  Package,
   PlusCircle,
   Scale,
   Search,
@@ -25,7 +24,6 @@ import { ReloadingComponent, StorageLocation } from '../types';
 import { formatCurrency, parseCurrency } from '../utils/currency';
 import { calcCostPerGrain, formatPowderMultiUnit, toGrains } from '../utils/powderUnits';
 import {
-  getItemStorageLocation,
   removeItemFromAllStorage,
   saveStorageLocations,
 } from '../utils/StorageSync';

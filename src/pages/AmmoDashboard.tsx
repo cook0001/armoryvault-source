@@ -1,13 +1,10 @@
 import {
   AlertTriangle,
   Boxes,
-  Calculator,
   CheckCircle2,
   CircleDot,
   DollarSign,
   Edit,
-  Eye,
-  Filter,
   Flame,
   FlaskConical,
   Layers,
@@ -28,7 +25,6 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AutocompleteInput } from '../components/AutocompleteInput';
 import {
   BrassCaseIcon,
   BulletProjectileIcon,
@@ -43,40 +39,22 @@ import { AmmoCanLabelModal } from '../components/modals/AmmoCanLabelModal';
 import { AmmoModal } from '../components/modals/AmmoModal';
 import { BatchManufactureModal } from '../components/modals/BatchManufactureModal';
 import { ReloadingComponentModal } from '../components/modals/ReloadingComponentModal';
-import { StorageBadge, StorageLocationSelect } from '../components/StorageBadge';
+import { StorageBadge } from '../components/StorageBadge';
 import { useUndoToast } from '../components/UndoToast';
 import { useVaultData } from '../context/VaultDataContext';
 import { Ammo, ReloadingComponent, StorageLocation } from '../types';
 import { parseBarcodeData } from '../utils/BarcodeEngine';
 import {
   buildCustomCategories,
-  COMPREHENSIVE_BULLET_TYPES,
-  escapeRegExp,
-  formatCaliber,
   formatShotgunSpecs,
-  generateInternalUPC,
   getAmmoCategory,
   getBarcodeLabelType,
-  getStandardPelletCount,
   isShotgunAmmo,
 } from '../utils/caliberHelpers';
 import { formatCurrency, parseCurrency } from '../utils/currency';
-import {
-  AMMO_MANUFACTURERS,
-  BRASS_MAKES,
-  BULLET_MANUFACTURERS,
-  CALIBER_OPTIONS,
-  COMMON_POWDERS,
-  COMMON_PRIMERS,
-  PRIMER_TYPES,
-  SHOTGUN_PAYLOADS,
-  SHOTGUN_SHELL_LENGTHS,
-  SHOTGUN_SHOT_SIZES,
-} from '../utils/formOptions';
-import { formatPowderMultiUnit, toGrains } from '../utils/powderUnits';
+import { toGrains } from '../utils/powderUnits';
 import {
   assignItemToStorage,
-  getItemStorageLocation,
   removeItemFromAllStorage,
   saveStorageLocations,
 } from '../utils/StorageSync';
@@ -135,7 +113,6 @@ export const AmmoDashboard = () => {
   }, [vaultAmmoList, vaultComponents, vaultStorageLocations]);
   const storageIndex = useMemo(() => buildStorageIndex(storageLocations), [storageLocations]);
   const [selectedStorageLocationId, setSelectedStorageLocationId] = useState<string>('ALL');
-  const [ammoStorageLocationId, setAmmoStorageLocationId] = useState<number | null>(null);
   const [activeDepotView, setActiveDepotView] = useState<DepotView>('ammo');
   const [activeAmmoTab, setActiveAmmoTab] = useState<'factory' | 'handload'>('factory');
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,12 +152,6 @@ export const AmmoDashboard = () => {
   const [inspectingAmmo, setInspectingAmmo] = useState<Ammo | null>(null);
   const [labelModalAmmo, setLabelModalAmmo] = useState<Ammo | null>(null);
   const [batchManufactureAmmo, setBatchManufactureAmmo] = useState<Ammo | null>(null);
-  const [upcStatus, setUpcStatus] = useState<{
-    message: string;
-    type: 'success' | 'error' | 'info' | 'loading';
-  } | null>(null);
-  const [calcRds, setCalcRds] = useState<number | ''>('');
-  const [calcBoxes, setCalcBoxes] = useState<number>(1);
   const locationProcessed = useRef<string | null>(null);
 
   const [formData, setFormData] = useState<Partial<Ammo>>({ type: 'factory' });
@@ -282,23 +253,14 @@ export const AmmoDashboard = () => {
     setEditingAmmo(null);
     setIsAddingStockMode(false);
     setFormData({ type });
-    setAmmoStorageLocationId(null);
-    setUpcStatus(null);
     setIsAmmoModalOpen(true);
-    setCalcRds('');
-    setCalcBoxes(1);
   };
 
   const openEditAmmoModal = (ammo: Ammo) => {
     setEditingAmmo(ammo);
     setIsAddingStockMode(false);
     setFormData({ ...ammo });
-    const loc = storageIndex.getLocation('ammo', ammo.id);
-    setAmmoStorageLocationId(loc?.id || null);
-    setUpcStatus(null);
     setIsAmmoModalOpen(true);
-    setCalcRds(ammo.count);
-    setCalcBoxes(1);
   };
 
   const openAddComponentModal = (type: 'Powder' | 'Primer' | 'Bullet' | 'Brass' = 'Powder') => {
@@ -363,19 +325,6 @@ export const AmmoDashboard = () => {
     }
   };
 
-  const handleShotgunChange = (field: 'caliber' | 'shell_length' | 'shot_size', value: string) => {
-    const newForm = { ...formData, [field]: value };
-    if (newForm.shot_size?.toLowerCase().includes('buck')) {
-      const pc = getStandardPelletCount(newForm.caliber, newForm.shell_length, newForm.shot_size);
-      if (pc !== '') {
-        newForm.pellet_count = pc;
-      }
-    } else {
-      newForm.pellet_count = undefined;
-    }
-    setFormData(newForm);
-  };
-
   const handleDeleteAmmo = async (id: number) => {
     const targetAmmo = ammoList.find((a) => a.id === id);
     if (!targetAmmo) return;
@@ -423,8 +372,6 @@ export const AmmoDashboard = () => {
     const cleanUpc = upc.trim().toUpperCase();
     if (!cleanUpc) return;
 
-    setUpcStatus({ message: 'Searching database...', type: 'loading' });
-
     // 1. Check Local Custom SKU Database first
     const currentSkus = await window.api.getSkus();
     if (currentSkus[cleanUpc]) {
@@ -435,12 +382,6 @@ export const AmmoDashboard = () => {
         setEditingAmmo(localMatch);
         setIsAddingStockMode(true);
         setFormData({ ...localMatch });
-        setCalcRds(data.count || 20);
-        setCalcBoxes(1);
-        setUpcStatus({
-          message: 'Found in your inventory! How many boxes are you adding?',
-          type: 'success',
-        });
         return;
       }
 
@@ -449,11 +390,6 @@ export const AmmoDashboard = () => {
         ...data,
         upc_code: cleanUpc,
       }));
-      if (data.count) {
-        setCalcRds(data.count);
-        setCalcBoxes(1);
-      }
-      setUpcStatus({ message: 'Match found in local SKU database!', type: 'success' });
       return;
     }
 
@@ -463,12 +399,6 @@ export const AmmoDashboard = () => {
       setEditingAmmo(localMatch);
       setIsAddingStockMode(true);
       setFormData({ ...localMatch });
-      setCalcBoxes(1);
-      setCalcRds('');
-      setUpcStatus({
-        message: 'Found in your inventory! How many boxes are you adding?',
-        type: 'success',
-      });
       return;
     }
 
@@ -495,14 +425,6 @@ export const AmmoDashboard = () => {
           notes: parsed.parsedAmmo?.notes || prev.notes,
           upc_code: parsed.parsedAmmo?.upc_code || '',
         }));
-        if (parsed.parsedAmmo.count) {
-          setCalcRds(parsed.parsedAmmo.count);
-          setCalcBoxes(1);
-        }
-        setUpcStatus({
-          message: `LoadBench Handload Identified: ${parsed.bestTitle}`,
-          type: 'success',
-        });
         return;
       }
     }
@@ -526,11 +448,6 @@ export const AmmoDashboard = () => {
           }
         }
 
-        if (parsed.parsedAmmo?.count) {
-          setCalcRds(parsed.parsedAmmo.count);
-          setCalcBoxes(1);
-        }
-
         setFormData(
           (prev) =>
             ({
@@ -551,96 +468,10 @@ export const AmmoDashboard = () => {
               upc_code: upc,
             }) as any
         );
-
-        setUpcStatus({ message: 'Barcode parsed automatically!', type: 'success' });
-      } else {
-        setUpcStatus({
-          message: 'Barcode not found in database. Manual entry required.',
-          type: 'error',
-        });
       }
     } catch (e) {
       console.warn('UPC Lookup failed:', e);
-      setUpcStatus({ message: 'Network error looking up barcode.', type: 'error' });
     }
-  };
-
-  const handleAmmoSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const submissionData = { ...formData };
-    if (submissionData.type === 'handload' && !submissionData.upc_code) {
-      submissionData.upc_code = generateInternalUPC();
-    }
-
-    let savedId = editingAmmo?.id || null;
-    if (editingAmmo && editingAmmo.id) {
-      if (isAddingStockMode) {
-        submissionData.count = (editingAmmo.count || 0) + (submissionData.count || 0);
-      }
-      await window.api.updateAmmo(editingAmmo.id, submissionData as Ammo);
-      savedId = editingAmmo.id;
-    } else {
-      const duplicate = ammoList.find(
-        (a) =>
-          a.type === submissionData.type &&
-          a.caliber === submissionData.caliber &&
-          a.manufacturer === submissionData.manufacturer &&
-          a.grain === submissionData.grain &&
-          a.projectile === submissionData.projectile
-      );
-
-      let merged = false;
-      if (duplicate) {
-        if (
-          window.confirm(
-            `An existing entry for ${duplicate.manufacturer || ''} ${duplicate.caliber} ${duplicate.grain || ''}gr was found. Would you like to merge this into the existing entry?`
-          )
-        ) {
-          const mergedData = { ...duplicate };
-          mergedData.count = (duplicate.count || 0) + (submissionData.count || 0);
-          if (!mergedData.upc_code && submissionData.upc_code) {
-            mergedData.upc_code = submissionData.upc_code;
-          }
-          await window.api.updateAmmo(duplicate.id!, mergedData as Ammo);
-          savedId = duplicate.id || null;
-          merged = true;
-        }
-      }
-
-      if (!merged) {
-        const res = await window.api.addAmmo(submissionData as Ammo);
-        if (typeof res === 'number') {
-          savedId = res;
-        } else if (res && typeof (res as any).id === 'number') {
-          savedId = (res as any).id;
-        } else {
-          const fresh = await window.api.getAmmo();
-          if (fresh && fresh.length > 0) {
-            savedId = Math.max(...fresh.map((a: any) => a.id || 0));
-          }
-        }
-      }
-    }
-
-    // Bi-directional Storage Sync
-    if (savedId && storageLocations.length > 0) {
-      const updatedLocations = assignItemToStorage(
-        'ammo',
-        savedId,
-        ammoStorageLocationId,
-        storageLocations
-      );
-      await saveStorageLocations(updatedLocations);
-    }
-
-    setIsAmmoModalOpen(false);
-    setIsAddingStockMode(false);
-
-    if ((location.state as any)?.syncItemId) {
-      window.history.replaceState({}, document.title);
-    }
-
-    loadData();
   };
 
   const isAmmoLow = (a: Ammo) => {
@@ -824,11 +655,6 @@ export const AmmoDashboard = () => {
       return true;
     });
   }, [components, selectedFilterChip, searchQuery]);
-
-  const isFormShotgun = useMemo(() => {
-    const cat = getAmmoCategory(formData.caliber || '', customCategories);
-    return cat === 'Shotgun';
-  }, [formData.caliber, customCategories]);
 
   return (
     <div className="page-container">
@@ -1427,50 +1253,46 @@ export const AmmoDashboard = () => {
           <span>Live Ammunition ({totalAmmoCount.toLocaleString()} rds)</span>
         </button>
 
-        {themeConfig.sections.reloading && (
-          <>
-            <button
-              onClick={() => {
-                setActiveDepotView('reloading');
-                setSelectedFilterChip('all');
-              }}
-              className={`btn-secondary ${activeDepotView === 'reloading' ? 'active' : ''}`}
-              style={{
-                padding: '0.5rem 1.15rem',
-                fontSize: '0.9rem',
-                background: activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--bg-surface)',
-                borderColor:
-                  activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--border-light)',
-                color: activeDepotView === 'reloading' ? '#ffffff' : 'var(--text-secondary)',
-              }}
-            >
-              <FlaskConical size={16} />
-              <span>
-                Reloading Supplies ({components.length}{' '}
-                {components.length === 1 ? 'Item' : 'Items'})
-              </span>
-            </button>
+        <button
+          onClick={() => {
+            setActiveDepotView('reloading');
+            setSelectedFilterChip('all');
+          }}
+          className={`btn-secondary ${activeDepotView === 'reloading' ? 'active' : ''}`}
+          style={{
+            padding: '0.5rem 1.15rem',
+            fontSize: '0.9rem',
+            background: activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--bg-surface)',
+            borderColor:
+              activeDepotView === 'reloading' ? 'var(--accent)' : 'var(--border-light)',
+            color: activeDepotView === 'reloading' ? '#ffffff' : 'var(--text-secondary)',
+          }}
+        >
+          <FlaskConical size={16} />
+          <span>
+            Reloading Supplies ({components.length}{' '}
+            {components.length === 1 ? 'Item' : 'Items'})
+          </span>
+        </button>
 
-            <button
-              onClick={() => {
-                setActiveDepotView('combined');
-                setSelectedFilterChip('all');
-              }}
-              className={`btn-secondary ${activeDepotView === 'combined' ? 'active' : ''}`}
-              style={{
-                padding: '0.5rem 1.15rem',
-                fontSize: '0.9rem',
-                background: activeDepotView === 'combined' ? 'var(--accent)' : 'var(--bg-surface)',
-                borderColor:
-                  activeDepotView === 'combined' ? 'var(--accent)' : 'var(--border-light)',
-                color: activeDepotView === 'combined' ? '#ffffff' : 'var(--text-secondary)',
-              }}
-            >
-              <Layers size={16} />
-              <span>Combined Overview</span>
-            </button>
-          </>
-        )}
+        <button
+          onClick={() => {
+            setActiveDepotView('combined');
+            setSelectedFilterChip('all');
+          }}
+          className={`btn-secondary ${activeDepotView === 'combined' ? 'active' : ''}`}
+          style={{
+            padding: '0.5rem 1.15rem',
+            fontSize: '0.9rem',
+            background: activeDepotView === 'combined' ? 'var(--accent)' : 'var(--bg-surface)',
+            borderColor:
+              activeDepotView === 'combined' ? 'var(--accent)' : 'var(--border-light)',
+            color: activeDepotView === 'combined' ? '#ffffff' : 'var(--text-secondary)',
+          }}
+        >
+          <Layers size={16} />
+          <span>Combined Overview</span>
+        </button>
       </div>
 
       {/* Unified Tactical Control Deck */}

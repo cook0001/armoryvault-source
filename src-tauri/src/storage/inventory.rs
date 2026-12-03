@@ -1150,10 +1150,10 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         Database::init(&conn).unwrap();
 
-        let test_val = serde_json::json!({ "maintenance": true, "boundBook": false });
-        InventoryStore::set_config(&conn, "visible_sections", &test_val).unwrap();
+        let test_val = serde_json::json!({ "mode": "dark", "density": "compact" });
+        InventoryStore::set_config(&conn, "theme_config", &test_val).unwrap();
 
-        let retrieved = InventoryStore::get_config(&conn, "visible_sections").unwrap();
+        let retrieved = InventoryStore::get_config(&conn, "theme_config").unwrap();
         assert_eq!(retrieved, Some(test_val));
         assert_eq!(InventoryStore::get_config(&conn, "missing").unwrap(), None);
     }

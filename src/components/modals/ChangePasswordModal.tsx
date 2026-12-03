@@ -8,8 +8,6 @@ import {
   Eye,
   EyeOff,
   Key,
-  Lock,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
@@ -170,8 +168,6 @@ INSTRUCTIONS:
     setDownloadedNew(true);
     setTimeout(() => setDownloadedNew(false), 3000);
   };
-
-  if (!isOpen) return null;
 
   return createPortal(
     <div

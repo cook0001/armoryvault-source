@@ -2,8 +2,6 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle,
-  DollarSign,
-  FileText,
   Hammer,
   ShieldCheck,
   Sparkles,

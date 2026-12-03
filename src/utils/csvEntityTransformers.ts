@@ -182,8 +182,7 @@ export const transformComponentRows = (
     if (m.targetField) mapLookup.set(m.csvHeader, m.targetField);
   });
 
-  rawRows.forEach((row, index) => {
-    const rowNum = index + 1;
+  rawRows.forEach((row) => {
     const item: any = {};
 
     for (const [csvCol, val] of Object.entries(row)) {

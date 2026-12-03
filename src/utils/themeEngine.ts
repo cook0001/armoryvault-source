@@ -1,35 +1,17 @@
 export type ThemeMode = 'dark' | 'light';
 export type UiDensity = 'comfortable' | 'compact';
 
-export interface SectionVisibilityConfig {
-  reloading: boolean;
-  maintenance: boolean;
-  boundBook: boolean;
-  nfa: boolean;
-  labels: boolean;
-}
-
 export interface ThemeConfig {
   mode: ThemeMode;
   density: UiDensity;
   privacyMode: boolean;
-  sections: SectionVisibilityConfig;
   startupRoute: string;
 }
-
-export const DEFAULT_SECTIONS_CONFIG: SectionVisibilityConfig = {
-  reloading: true,
-  maintenance: true,
-  boundBook: true,
-  nfa: true,
-  labels: true,
-};
 
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   mode: 'dark',
   density: 'comfortable',
   privacyMode: false,
-  sections: DEFAULT_SECTIONS_CONFIG,
   startupRoute: '/',
 };
 
@@ -46,10 +28,6 @@ export const getStoredTheme = (): ThemeConfig => {
       mode,
       density,
       privacyMode: Boolean(parsed.privacyMode),
-      sections: {
-        ...DEFAULT_SECTIONS_CONFIG,
-        ...(parsed.sections || {}),
-      },
       startupRoute: typeof parsed.startupRoute === 'string' ? parsed.startupRoute : '/',
     };
   } catch {
@@ -59,13 +37,21 @@ export const getStoredTheme = (): ThemeConfig => {
 
 export const applyTheme = (config: Partial<ThemeConfig>): ThemeConfig => {
   const current = getStoredTheme();
+  const mode: ThemeMode =
+    config.mode === 'light' ? 'light' : config.mode === 'dark' ? 'dark' : current.mode;
+  const density: UiDensity =
+    config.density === 'compact'
+      ? 'compact'
+      : config.density === 'comfortable'
+        ? 'comfortable'
+        : current.density;
   const merged: ThemeConfig = {
-    ...current,
-    ...config,
-    sections: {
-      ...current.sections,
-      ...(config.sections || {}),
-    },
+    mode,
+    density,
+    privacyMode:
+      typeof config.privacyMode === 'boolean' ? config.privacyMode : current.privacyMode,
+    startupRoute:
+      typeof config.startupRoute === 'string' ? config.startupRoute : current.startupRoute,
   };
 
   if (typeof document !== 'undefined') {

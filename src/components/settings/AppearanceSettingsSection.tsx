@@ -1,11 +1,6 @@
 import { Eye, EyeOff, Moon, Palette, RotateCcw, Sun } from 'lucide-react';
 import React from 'react';
-import type {
-  SectionVisibilityConfig,
-  ThemeConfig,
-  ThemeMode,
-  UiDensity,
-} from '@/utils/themeEngine';
+import type { ThemeConfig, ThemeMode, UiDensity } from '@/utils/themeEngine';
 
 interface AppearanceSettingsSectionProps {
   theme: ThemeConfig;
@@ -13,41 +8,8 @@ interface AppearanceSettingsSectionProps {
   onDensityChange: (density: UiDensity) => void;
   onStartupRouteChange: (startupRoute: string) => void;
   onPrivacyToggle: () => void;
-  onSectionToggle: (key: keyof SectionVisibilityConfig) => void;
   onResetTheme: () => void;
 }
-
-const OPTIONAL_SECTIONS: Array<{
-  key: keyof SectionVisibilityConfig;
-  label: string;
-  description: string;
-}> = [
-  {
-    key: 'reloading',
-    label: 'Reloading Components',
-    description: 'Powder, primers, brass, bullets, and handload batch stock deduction.',
-  },
-  {
-    key: 'maintenance',
-    label: 'Maintenance',
-    description: 'Service schedules, parts ledger, optic zero records, and armorer work orders.',
-  },
-  {
-    key: 'boundBook',
-    label: 'ATF Bound Book',
-    description: 'Acquisition & Disposition (A&D) compliance ledger.',
-  },
-  {
-    key: 'nfa',
-    label: 'NFA Tracker',
-    description: 'Form 1, Form 4, SBR, and suppressor tax stamp tracking.',
-  },
-  {
-    key: 'labels',
-    label: 'Label Studio',
-    description: 'Batch QR and storage label sheets for printing.',
-  },
-];
 
 export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps> = ({
   theme,
@@ -55,7 +17,6 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
   onDensityChange,
   onStartupRouteChange,
   onPrivacyToggle,
-  onSectionToggle,
   onResetTheme,
 }) => {
   return (
@@ -75,8 +36,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
         </button>
       </div>
       <p className="settings-section-desc">
-        Configure surface theme, layout density, privacy masking, and which optional ledgers appear
-        in the sidebar.
+        Configure surface theme, layout density, privacy masking, and default startup view.
       </p>
 
       <div className="settings-sub-group">
@@ -144,29 +104,6 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
       </div>
 
       <div className="settings-sub-group">
-        <div className="settings-group-label">Sidebar Sections</div>
-        <div className="settings-card-tray">
-          {OPTIONAL_SECTIONS.map((sec, idx) => (
-            <label
-              key={sec.key}
-              className={`settings-checkbox-label ${idx > 0 ? 'settings-checkbox-divider' : ''}`}
-            >
-              <input
-                type="checkbox"
-                checked={theme.sections[sec.key]}
-                onChange={() => onSectionToggle(sec.key)}
-                className="settings-checkbox-input"
-              />
-              <div>
-                <strong>{sec.label}</strong>
-                <div className="settings-helper-text">{sec.description}</div>
-              </div>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="settings-sub-group">
         <label className="settings-group-label" htmlFor="startup-route-select">
           Default Startup View
         </label>
@@ -180,9 +117,10 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           <option value="/ammo">Ammunition</option>
           <option value="/accessories">Accessories</option>
           <option value="/storage">Storage</option>
-          {theme.sections.maintenance && <option value="/maintenance">Maintenance</option>}
-          {theme.sections.boundBook && <option value="/bound-book">Bound Book</option>}
-          {theme.sections.nfa && <option value="/nfa-tracker">NFA Tracker</option>}
+          <option value="/maintenance">Maintenance</option>
+          <option value="/bound-book">Bound Book</option>
+          <option value="/nfa-tracker">NFA Tracker</option>
+          <option value="/labels">Label Studio</option>
         </select>
       </div>
     </div>

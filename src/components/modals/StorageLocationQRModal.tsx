@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Printer, QrCode, Shield, X } from 'lucide-react';
+import { Check, Copy, Download, Printer, QrCode, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { renderStorageIcon } from '@/components/StorageBadge';

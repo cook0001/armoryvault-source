@@ -1,5 +1,4 @@
 import { Accessory, Ammo, Firearm, ReloadingComponent } from '../types';
-import { parseCurrency, parseCurrencyOrNull } from './currency';
 
 export type CsvEntityType = 'firearms' | 'ammo' | 'components' | 'accessories';
 

@@ -26,7 +26,6 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
 }) => {
   const [batchQuantity, setBatchQuantity] = useState<number>(100);
   const [components, setComponents] = useState<ReloadingComponent[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Selected Component IDs for deduction
@@ -42,7 +41,6 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
   }, [isOpen, ammo]);
 
   const loadComponents = async () => {
-    setLoading(true);
     try {
       if (window.api && window.api.getComponents) {
         const comps = await window.api.getComponents();
@@ -51,8 +49,6 @@ export const BatchManufactureModal: React.FC<BatchManufactureModalProps> = ({
       }
     } catch (e) {
       console.error('Failed to load reloading components:', e);
-    } finally {
-      setLoading(false);
     }
   };
 

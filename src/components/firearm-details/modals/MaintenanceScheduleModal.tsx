@@ -1,7 +1,7 @@
 import { Wrench, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Firearm, MaintenanceScheduleItem } from '../../../types';
+import { Firearm } from '../../../types';
 
 export interface ScheduleFormData {
   id?: string;

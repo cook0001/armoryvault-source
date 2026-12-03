@@ -22,7 +22,7 @@ describe('SettingsModal - Appearance & Navigation', () => {
     } as any;
   });
 
-  test('renders lean Appearance & Navigation controls', () => {
+  test('renders lean Appearance & Navigation controls without section toggles', () => {
     render(
       <SettingsModal
         isOpen={true}
@@ -37,9 +37,14 @@ describe('SettingsModal - Appearance & Navigation', () => {
     expect(screen.getByText('Light')).toBeDefined();
     expect(screen.getByText('Comfortable')).toBeDefined();
     expect(screen.getByText('Compact')).toBeDefined();
-    expect(screen.getByText('Sidebar Sections')).toBeDefined();
-    expect(screen.getByLabelText(/ATF Bound Book/i)).toBeDefined();
-    expect(screen.getByLabelText(/NFA Tracker/i)).toBeDefined();
+    expect(screen.queryByText('Sidebar Sections')).toBeNull();
+
+    const startupSelect = screen.getByLabelText('Default Startup View') as HTMLSelectElement;
+    const optionTexts = Array.from(startupSelect.options).map((opt) => opt.textContent);
+    expect(optionTexts).toContain('Maintenance');
+    expect(optionTexts).toContain('Bound Book');
+    expect(optionTexts).toContain('NFA Tracker');
+    expect(optionTexts).toContain('Label Studio');
   });
 
   test('switching theme mode and density updates localStorage and document attributes', () => {
@@ -80,26 +85,7 @@ describe('SettingsModal - Appearance & Navigation', () => {
     expect(screen.getByText('Enabled')).toBeDefined();
   });
 
-  test('toggling optional sidebar sections persists section visibility', () => {
-    render(
-      <SettingsModal
-        isOpen={true}
-        onClose={() => {}}
-        onOpenChangePassword={() => {}}
-        onOpenRecoveryKey={() => {}}
-      />
-    );
-
-    const nfaCheckbox = screen.getByLabelText(/NFA Tracker/i) as HTMLInputElement;
-    expect(nfaCheckbox.checked).toBe(true);
-
-    fireEvent.click(nfaCheckbox);
-
-    const stored = JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || '{}');
-    expect(stored.sections.nfa).toBe(false);
-  });
-
-  test('Reset Defaults restores dark comfortable theme and all sections enabled', () => {
+  test('Reset Defaults restores dark comfortable theme', () => {
     window.confirm = vi.fn().mockReturnValue(true);
 
     render(

@@ -14,7 +14,7 @@ Website and downloads: [2a.patchcraft.dev/#armoryvault](https://2a.patchcraft.de
 - ATF Bound Book and NFA item/tax-stamp tracking
 - SKU and barcode catalog, CSV import/export, database import, and rotating encrypted backups
 - Native in-process PDF generation for armory insurance reports, bills of sale, and maintenance work orders
-- Privacy Mode serial and value masking, dark and light themes, and configurable sidebar visibility for optional sections
+- Privacy Mode serial and value masking, dark and light themes, and comfortable/compact layout density
 
 ## Encryption and Storage Architecture
 

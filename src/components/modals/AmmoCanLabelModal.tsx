@@ -1,4 +1,4 @@
-import { Box, HardDrive, Printer, Sparkles, Tag, X } from 'lucide-react';
+import { Box, HardDrive, Printer, Tag, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

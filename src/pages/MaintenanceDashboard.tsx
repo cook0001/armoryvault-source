@@ -10,7 +10,6 @@ import {
   Layers,
   PlusCircle,
   Shield,
-  ShieldCheck,
   SlidersHorizontal,
   Wrench,
   X,

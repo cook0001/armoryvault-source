@@ -5,7 +5,6 @@ import {
   getStoredTheme,
   resetThemeToDefault,
   saveTheme,
-  type SectionVisibilityConfig,
   type ThemeConfig,
   type ThemeMode,
   type UiDensity,
@@ -107,17 +106,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
       void saveTheme({ privacyMode: next });
     };
 
-    const handleSectionToggle = (key: keyof SectionVisibilityConfig) => {
-      const updatedSections = {
-        ...theme.sections,
-        [key]: !theme.sections[key],
-      };
-      setTheme((prev) => ({ ...prev, sections: updatedSections }));
-      void saveTheme({ sections: updatedSections });
-    };
-
     const handleResetTheme = async () => {
-      if (window.confirm('Reset appearance, density, and sidebar visibility to defaults?')) {
+      if (window.confirm('Reset appearance, density, and startup view to defaults?')) {
         const fresh = await resetThemeToDefault();
         setTheme(fresh);
       }
@@ -244,7 +234,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(
                 onDensityChange={handleDensityChange}
                 onStartupRouteChange={handleStartupRouteChange}
                 onPrivacyToggle={handlePrivacyToggle}
-                onSectionToggle={handleSectionToggle}
                 onResetTheme={handleResetTheme}
               />
 

@@ -6,9 +6,7 @@ import {
   Download,
   Eye,
   EyeOff,
-  Key,
   Lightbulb,
-  Lock,
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
@@ -131,8 +129,6 @@ INSTRUCTIONS:
       setLoading(false);
     }
   };
-
-  if (!isOpen) return null;
 
   return createPortal(
     <div

@@ -1,25 +1,14 @@
 import {
-  AlertTriangle,
-  Calendar,
-  Camera,
-  CheckCircle,
-  Crosshair,
-  DollarSign,
   Edit,
   ExternalLink,
   Flashlight,
-  Info,
-  Layers,
   Link as LinkIcon,
   Maximize2,
   Package,
   Shield,
-  Sparkles,
-  Tag,
   Target,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';

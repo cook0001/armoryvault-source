@@ -1,4 +1,4 @@
-import type { Firearm, MaintenanceLog, MaintenanceScheduleItem, OpticZeroRecord } from '@/types';
+import type { Firearm, MaintenanceScheduleItem } from '@/types';
 
 export interface ServiceTaskEntry {
   firearm: Firearm;

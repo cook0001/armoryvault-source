@@ -10,7 +10,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutocompleteInput } from '@/components/AutocompleteInput';
-import { AmmoCanIcon, CartridgesIcon } from '@/components/CustomIcons';
+import { CartridgesIcon } from '@/components/CustomIcons';
 import { StorageLocationSelect } from '@/components/StorageBadge';
 import { Ammo, StorageLocation } from '@/types';
 import { parseBarcodeData } from '@/utils/BarcodeEngine';

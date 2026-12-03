@@ -4,7 +4,6 @@ import {
   CheckCircle,
   ChevronLeft,
   ChevronRight,
-  Database,
   FileSpreadsheet,
   FileText,
   HelpCircle,
@@ -18,7 +17,6 @@ import {
   autoMapHeaders,
   ColumnMapping,
   CsvEntityType,
-  detectDelimiter,
   detectEntityType,
   ParsedCsvData,
   parseRawCsv,
@@ -47,7 +45,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [entityType, setEntityType] = useState<CsvEntityType>(initialEntityType);
   const [fileName, setFileName] = useState<string>('');
-  const [csvRawText, setCsvRawText] = useState<string>('');
   const [parsedData, setParsedData] = useState<ParsedCsvData | null>(null);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [duplicateMode, setDuplicateMode] = useState<'skip' | 'update' | 'import_all'>('skip');
@@ -62,7 +59,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const resetState = useCallback(() => {
     setStep(1);
     setFileName('');
-    setCsvRawText('');
     setParsedData(null);
     setMappings([]);
     setDuplicateMode('skip');
@@ -77,7 +73,6 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
 
   const processCsvText = useCallback((text: string, name: string) => {
     setFileName(name);
-    setCsvRawText(text);
     const parsed = parseRawCsv(text);
     setParsedData(parsed);
 

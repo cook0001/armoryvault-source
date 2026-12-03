@@ -15,7 +15,7 @@ import { useVaultData } from '../context/VaultDataContext';
 import type { Accessory, Ammo, Firearm, ReloadingComponent, StorageLocation } from '../types';
 import { parseStorageUri } from '../utils/BarcodeEngine';
 import { assignItemToStorage, saveStorageLocations } from '../utils/StorageSync';
-import { getStoredTheme, saveTheme, ThemeConfig } from '../utils/themeEngine';
+import { getStoredTheme, ThemeConfig } from '../utils/themeEngine';
 
 export { renderAccessoryIcon };
 

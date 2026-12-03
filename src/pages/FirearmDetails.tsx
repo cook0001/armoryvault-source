@@ -1,13 +1,8 @@
 import {
-  AlertTriangle,
   ArrowLeft,
   Bookmark,
-  Building2,
-  Calendar,
-  Check,
   CheckCircle,
   ClipboardList,
-  Clock,
   Crosshair,
   Disc,
   DollarSign,
@@ -18,10 +13,8 @@ import {
   PlusCircle,
   Printer,
   Shield,
-  ShieldCheck,
   Sliders,
   Sparkles,
-  Star,
   Target,
   Trash2,
   Unlink,
@@ -30,10 +23,8 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AutocompleteInput } from '../components/AutocompleteInput';
-import { ChassisIcon, GunBeltIcon, ScopeIcon, StockIcon } from '../components/CustomIcons';
+import { ChassisIcon, ScopeIcon, StockIcon } from '../components/CustomIcons';
 import {
   FirearmLogModal,
   GunsmithDossierModal,
@@ -67,10 +58,8 @@ import {
   createScheduleItemsFromProfile,
   detectFirearmScheduleProfile,
   MAINTENANCE_PROFILES,
-  MaintenanceProfile,
 } from '../utils/maintenancePresets';
 import {
-  assignItemToStorage,
   getItemStorageLocation,
   removeItemFromAllStorage,
   saveStorageLocations,
@@ -87,13 +76,6 @@ export const FirearmDetails = () => {
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
   const [isGeneratingBOS, setIsGeneratingBOS] = useState(false);
-  const [sellForm, setSellForm] = useState({
-    seller_name: '',
-    sold_to_name: '',
-    sold_date: '',
-    sold_price: '',
-    sale_notes: '',
-  });
   const [logForm, setLogForm] = useState<Partial<MaintenanceLog>>({
     date: new Date().toISOString().split('T')[0],
     type: 'Range',
@@ -143,31 +125,6 @@ export const FirearmDetails = () => {
   // Task Completion & Part Replacement Modal State
   const [isTaskCompletionModalOpen, setIsTaskCompletionModalOpen] = useState(false);
   const [completingTask, setCompletingTask] = useState<any>(null);
-
-  const getAmmoString = (a: Ammo) => {
-    const isShotgun =
-      a.caliber?.toLowerCase().includes('gauge') ||
-      a.caliber?.toLowerCase().includes('ga') ||
-      a.caliber?.includes('.410');
-    const payloadStr = a.oz_payload
-      ? ` (${a.oz_payload.toLowerCase().includes('oz') ? a.oz_payload : a.oz_payload + ' oz'})`
-      : a.pellet_count
-        ? ` (${a.pellet_count} pellets)`
-        : '';
-    const shellStr = a.shell_length
-      ? `${a.shell_length.includes('"') || a.shell_length.toLowerCase().includes('in') ? a.shell_length : a.shell_length + '"'} `
-      : '';
-    if (a.type === 'factory') {
-      if (isShotgun) {
-        return `[Factory] ${a.manufacturer || 'Unknown'} ${a.caliber} - ${shellStr}${a.shot_size || 'Unknown Shot'}${payloadStr} (${a.count} in stock)`;
-      }
-      return `[Factory] ${a.manufacturer || 'Unknown'} ${a.caliber} - ${a.grain}gr (${a.count} in stock)`;
-    }
-    if (isShotgun) {
-      return `[Handload] ${a.caliber} - ${shellStr}${a.shot_size || 'Unknown Shot'}${payloadStr} (${a.count} in stock)`;
-    }
-    return `[Handload] ${a.caliber} - ${a.powder} (${a.count} in stock)`;
-  };
 
   useEffect(() => {
     loadFirearm();
@@ -337,124 +294,6 @@ export const FirearmDetails = () => {
     } catch (err) {
       console.error('Failed to attach document', err);
     }
-  };
-
-  const handleSaveLog = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firearm) return;
-
-    let updatedLogs: MaintenanceLog[] = [];
-    const newLogData: MaintenanceLog = {
-      id: editingLogId ? editingLogId : Date.now(),
-      date: logForm.date || new Date().toISOString().split('T')[0],
-      type: logForm.type || 'Range',
-      notes: logForm.notes || '',
-      rounds_fired: logForm.type === 'Range' ? Number(logForm.rounds_fired) || 0 : undefined,
-      ammo_used: logForm.type === 'Range' ? logForm.ammo_used : undefined,
-      malfunctions: logForm.type === 'Range' ? Number(logForm.malfunctions) || 0 : undefined,
-      repaired_part:
-        logForm.type === 'Modification' || logForm.type === 'Repair' || logForm.type === 'Other'
-          ? logForm.repaired_part
-          : undefined,
-      part_manufacturer:
-        logForm.type === 'Modification' || logForm.type === 'Repair' || logForm.type === 'Other'
-          ? logForm.part_manufacturer
-          : undefined,
-      installed_part_details:
-        logForm.type === 'Modification' || logForm.type === 'Repair' || logForm.type === 'Other'
-          ? logForm.installed_part_details
-          : undefined,
-      cost:
-        logForm.type === 'Modification' || logForm.type === 'Repair' || logForm.type === 'Other'
-          ? Number(logForm.cost) || 0
-          : undefined,
-      image_path: logForm.image_path,
-    };
-
-    if (editingLogId) {
-      updatedLogs = (firearm.logs || []).map((l) => (l.id === editingLogId ? newLogData : l));
-    } else {
-      updatedLogs = [...(firearm.logs || []), newLogData];
-    }
-
-    const updated = { ...firearm, logs: updatedLogs };
-    await window.api.updateFirearm(firearm.id!, updated);
-    setFirearm(updated);
-    setIsLogging(false);
-    setEditingLogId(null);
-    setLogForm({
-      date: new Date().toISOString().split('T')[0],
-      type: 'Range',
-      notes: '',
-      rounds_fired: '' as any,
-      ammo_used: '',
-      malfunctions: '' as any,
-      repaired_part: '',
-      part_manufacturer: '',
-      installed_part_details: '',
-      cost: '' as any,
-      image_path: '',
-    });
-  };
-
-  const handleLogImage = async () => {
-    if (window.api && window.api.selectAndSavePhoto) {
-      const paths = await window.api.selectAndSavePhoto();
-      if (paths && paths.length > 0) {
-        setLogForm((prev) => ({ ...prev, image_path: paths[0] }));
-      }
-    }
-  };
-
-  const handleSaveSchedule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firearm || !scheduleForm.task_name.trim()) return;
-
-    const totalRounds =
-      firearm.logs
-        ?.filter((l) => l.type === 'Range')
-        .reduce((sum, l) => sum + (Number(l.rounds_fired) || 0), 0) || 0;
-    const currentSchedules = [...(firearm.maintenance_schedules || [])];
-    const intervalDays =
-      scheduleForm.enableDays && scheduleForm.interval_days
-        ? Number(scheduleForm.interval_days)
-        : undefined;
-
-    if (editingScheduleId) {
-      const idx = currentSchedules.findIndex((s) => s.id === editingScheduleId);
-      if (idx !== -1) {
-        currentSchedules[idx] = {
-          ...currentSchedules[idx],
-          task_name: scheduleForm.task_name,
-          interval_rounds: Number(scheduleForm.interval_rounds) || 3000,
-          interval_days: intervalDays,
-          notes: scheduleForm.notes,
-        };
-      }
-    } else {
-      currentSchedules.push({
-        id: `sched_${Date.now()}`,
-        task_name: scheduleForm.task_name,
-        interval_rounds: Number(scheduleForm.interval_rounds) || 3000,
-        interval_days: intervalDays,
-        last_performed_rounds: totalRounds,
-        last_performed_date: new Date().toISOString().split('T')[0],
-        notes: scheduleForm.notes,
-      });
-    }
-
-    const updated = { ...firearm, maintenance_schedules: currentSchedules };
-    await window.api.updateFirearm(firearm.id!, updated);
-    setFirearm(updated);
-    setIsScheduleModalOpen(false);
-    setEditingScheduleId(null);
-    setScheduleForm({
-      task_name: '',
-      interval_rounds: 3000,
-      enableDays: false,
-      interval_days: 90,
-      notes: '',
-    });
   };
 
   const handleDeleteSchedule = async (taskId: string) => {
@@ -1231,7 +1070,6 @@ export const FirearmDetails = () => {
                 const typeColor = getAccessoryTypeColor(acc.type);
                 const allocatedQty =
                   acc.mounts?.find((m) => m.firearmId === Number(id))?.quantity || 1;
-                const allocatedValue = parseCurrency(acc.value) * allocatedQty;
 
                 return (
                   <div
@@ -2514,7 +2352,6 @@ export const FirearmDetails = () => {
         isOpen={isSelling}
         onClose={() => setIsSelling(false)}
         onConfirmSale={handleSell}
-        initialData={sellForm}
       />
       <FirearmLogModal
         isOpen={isLogging}

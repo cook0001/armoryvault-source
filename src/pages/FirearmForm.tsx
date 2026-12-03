@@ -1,4 +1,4 @@
-import { Camera, Clock, DollarSign, FileText, Package, Save, Shield, Upload, Wrench, X } from 'lucide-react';
+import { DollarSign, Package, Save, Shield, Upload, Wrench, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AutocompleteInput } from '../components/AutocompleteInput';

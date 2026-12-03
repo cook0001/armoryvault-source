@@ -391,14 +391,6 @@ pre,
   color: var(--accent);
 }
 
-.sidebar-add-modules-dashed {
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  margin-top: 0.25rem;
-}
-
 .pos-relative {
   position: relative;
 }
@@ -541,19 +533,6 @@ pre,
 
 .app-sidebar.collapsed .sidebar-nav-link.active {
   box-shadow: none;
-}
-
-/* Sidebar Badge (Sync Count) */
-.sidebar-badge {
-  background: #ef4444;
-  color: #fff;
-  font-size: 0.6rem;
-  font-weight: 800;
-  padding: 0.1rem 0.38rem;
-  border-radius: 10px;
-  margin-left: auto;
-  box-shadow: none;
-  line-height: 1.2;
 }
 
 /* Sidebar Footer */
@@ -1717,106 +1696,6 @@ dialog.modal,
   padding-top: 1.25rem;
 }
 
-/* Floating Toast Notifications & Pair Feedback */
-
-.toast-floating-container {
-  position: fixed;
-  top: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100000;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: auto;
-  animation: toastSlideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes toastSlideDown {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -20px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-}
-
-.toast-success-card {
-  background: var(--bg-surface);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  border-radius: var(--radius-lg);
-  padding: 1.1rem 1.6rem;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary);
-  min-width: 360px;
-  max-width: 90vw;
-  position: relative;
-  overflow: hidden;
-}
-
-.toast-progress-bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--accent);
-  width: 100%;
-  animation: toastProgress 3.5s linear forwards;
-}
-
-@keyframes toastProgress {
-  from {
-    width: 100%;
-  }
-  to {
-    width: 0%;
-  }
-}
-
-.pulse-dot {
-  width: 8px;
-  height: 8px;
-  background-color: #10b981;
-  border-radius: 50%;
-}
-
-.status-indicator.online {
-  background: var(--success);
-  display: inline-block;
-  position: relative;
-  box-shadow: none;
-}
-
-.status-indicator.online::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(16, 185, 129, 0.7);
-  animation: pulse-emerald 2s infinite ease-out;
-  pointer-events: none;
-}
-
-@keyframes pulse-emerald {
-  0% {
-    transform: scale(0.9);
-    opacity: 0.8;
-  }
-  70% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-}
-
 /* Bound Book & ATF A&D Ledger */
 
 .bound-book-table-container {
@@ -2483,7 +2362,7 @@ dialog.modal,
   }
 }
 
-/* Vault Module Spinner */
+/* Vault Loading Spinner */
 .vault-spinner {
   width: 28px;
   height: 28px;

@@ -77,7 +77,7 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
     applyTheme(initialTheme);
     setTheme(initialTheme);
 
-    // Sync saved theme/section preferences from encrypted vault if present.
+    // Sync saved theme preferences from encrypted vault if present.
     if (window.api?.getConfig) {
       window.api
         .getConfig('theme_config')
@@ -154,15 +154,14 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
     } catch {}
   };
 
-  const vaultNavItems = useMemo<LayoutNavItem[]>(() => {
-    const showReloading = theme.sections.reloading;
-    return [
+  const vaultNavItems = useMemo<LayoutNavItem[]>(
+    () => [
       { path: '/', icon: <LayoutDashboard size={18} />, label: 'Dashboard' },
       {
         path: '/ammo',
         icon: <CartridgesIcon size={18} />,
-        label: showReloading ? 'Ammo & Reloading' : 'Ammunition',
-        activePaths: showReloading ? ['/ammo', '/components'] : ['/ammo'],
+        label: 'Ammo & Reloading',
+        activePaths: ['/ammo', '/components'],
       },
       {
         path: '/accessories',
@@ -174,41 +173,35 @@ export const Layout = ({ onLockVault }: { onLockVault?: () => void }) => {
         icon: <SafeIcon size={18} />,
         label: 'Storage',
       },
-    ];
-  }, [theme.sections.reloading]);
+    ],
+    []
+  );
 
-  const ledgerNavItems = useMemo<LayoutNavItem[]>(() => {
-    const items: LayoutNavItem[] = [];
-    if (theme.sections.maintenance) {
-      items.push({
+  const ledgerNavItems = useMemo<LayoutNavItem[]>(
+    () => [
+      {
         path: '/maintenance',
         icon: <MaintenanceNavIcon size={18} />,
         label: 'Maintenance',
-      });
-    }
-    if (theme.sections.boundBook) {
-      items.push({
+      },
+      {
         path: '/bound-book',
         icon: <BoundBookNavIcon size={18} />,
         label: 'Bound Book',
-      });
-    }
-    if (theme.sections.nfa) {
-      items.push({
+      },
+      {
         path: '/nfa-tracker',
         icon: <NfaTrackerNavIcon size={18} />,
         label: 'NFA Tracker',
-      });
-    }
-    if (theme.sections.labels) {
-      items.push({
+      },
+      {
         path: '/labels',
         icon: <Printer size={18} />,
         label: 'Label Studio',
-      });
-    }
-    return items;
-  }, [theme.sections]);
+      },
+    ],
+    []
+  );
 
   return (
     <div className={`app-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>

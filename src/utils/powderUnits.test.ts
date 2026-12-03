@@ -3,8 +3,6 @@ import {
   calcCostPerGrain,
   calcTheoreticalYield,
   formatPowderMultiUnit,
-  GRAINS_PER_OUNCE,
-  GRAINS_PER_POUND,
   toGrains,
   toOunces,
   toPounds,

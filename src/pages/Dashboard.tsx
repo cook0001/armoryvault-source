@@ -7,7 +7,6 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
-  Crosshair,
   DollarSign,
   Eye,
   EyeOff,
@@ -20,9 +19,7 @@ import {
   PieChart,
   Search,
   Shield,
-  SlidersHorizontal,
   Target,
-  Wrench,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -50,7 +47,6 @@ import { Accessory, Ammo, Firearm, ReloadingComponent, StorageLocation } from '.
 import { formatCurrency, parseCurrency } from '../utils/currency';
 import { getLocalImageUrl } from '../utils/imageUrl';
 import {
-  getItemStorageLocation,
   getStorageCapacityUtilization,
   getStorageTypeTheme,
 } from '../utils/StorageSync';
@@ -319,27 +315,6 @@ export const Dashboard = () => {
     return f.logs
       .filter((l) => l.type === 'Range' && new Date(l.date).getTime() >= lastCleaningDate)
       .reduce((sum, l) => sum + (l.rounds_fired || 0), 0);
-  };
-
-  const isMaintenanceDue = (f: Firearm) => {
-    if (f.is_sold) return false;
-    const totalLifetimeRounds = getLifetimeRounds(f);
-
-    // Custom scheduled tasks
-    if (f.maintenance_schedules && f.maintenance_schedules.length > 0) {
-      const anyDue = f.maintenance_schedules.some((s) => {
-        const roundsSince = totalLifetimeRounds - (s.last_performed_rounds || 0);
-        return roundsSince >= (s.interval_rounds || 3000);
-      });
-      if (anyDue) return true;
-    }
-
-    // Dirty rounds threshold
-    if (getDirtyRounds(f) >= (f.maintenance_round_threshold || 500)) {
-      return true;
-    }
-
-    return false;
   };
 
   const isVintageFirearm = (f: Firearm) => {

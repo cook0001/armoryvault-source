@@ -9,7 +9,6 @@ import {
   Scale,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';

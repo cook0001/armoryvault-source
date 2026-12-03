@@ -155,7 +155,6 @@ export const AccessoryModal: React.FC<AccessoryModalProps> = ({
       if (window.api && window.api.lookupUPC) {
         const result = await window.api.lookupUPC(upc);
         if (result && (result.title || result.description)) {
-          const rawText = `${result.title || ''} ${result.description || ''}`.trim();
           const parsed = parseBarcodeData(result);
 
           if (parsed.category === 'ammo') {
