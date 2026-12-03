@@ -4,6 +4,9 @@ on:
   # Automatic push/pull_request triggers disabled; run manually via workflow_dispatch
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   frontend-qc:
     name: Frontend TypeScript & Vite QC
