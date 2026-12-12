@@ -1,13 +1,12 @@
 name: Security Vulnerability Audit
 
 on:
-  # Automatic schedule/push/pull_request triggers disabled; run manually via workflow_dispatch
+  schedule:
+    - cron: '0 8 * * 1'
   workflow_dispatch: {}
 
 permissions:
   contents: read
-  issues: write
-  checks: write
 
 jobs:
   cargo-audit:

@@ -1,6 +1,5 @@
 version: 2
 updates:
-  # Maintain dependencies for npm (React 19, Vite, Tauri CLI, Lucide)
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
@@ -10,21 +9,18 @@ updates:
       timezone: "America/Chicago"
     open-pull-requests-limit: 10
     groups:
-      dev-dependencies:
-        patterns:
-          - "@tauri-apps/cli"
-          - "@types/*"
-          - "@vitejs/*"
-          - "vite"
-          - "typescript"
-      production-dependencies:
+      minor-and-patch:
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
+    labels:
+      - "dependencies"
+      - "npm"
+    commit-message:
+      prefix: "npm"
 
-  # Maintain dependencies for Cargo (Tauri v2, Rusqlite, Argon2, pdf-writer)
   - package-ecosystem: "cargo"
     directory: "/src-tauri"
     schedule:
@@ -33,18 +29,36 @@ updates:
       time: "06:00"
       timezone: "America/Chicago"
     open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "dependencies"
       - "cargo"
     commit-message:
       prefix: "cargo"
 
-  # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Chicago"
+    open-pull-requests-limit: 5
     groups:
-      actions:
+      minor-and-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+      - "actions"
+    commit-message:
+      prefix: "ci"

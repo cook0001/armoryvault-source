@@ -1,7 +1,14 @@
 name: CodeQL Security Analysis
 
 on:
-  # Automatic push/pull_request/schedule triggers disabled; run manually via workflow_dispatch
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '30 8 * * 1'
   workflow_dispatch: {}
 
 permissions:
