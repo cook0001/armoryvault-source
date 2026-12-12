@@ -28,7 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # In-memory working database (zero plaintext SQLite on disk)
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 # Cryptography: Argon2id + AES-256-GCM + key zeroization (+ PBKDF2 for legacy v2/v3 import)
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
