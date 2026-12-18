@@ -97,6 +97,10 @@ Each release includes a `SHA256SUMS.txt` checksum manifest.
 
 ArmoryVault is a personal recordkeeping tool. It does not provide legal advice and is not a certified reloading manual. Always verify reloading data against published manufacturer manuals and comply with applicable federal, state, and local laws.
 
+## Support
+
+Optional support is welcome via [GitHub Sponsors](https://github.com/sponsors/cook0001) or [Ko-fi](https://ko-fi.com/patchcraft).
+
 ## License
 
 Licensed under the [BSD 3-Clause License](LICENSE).
