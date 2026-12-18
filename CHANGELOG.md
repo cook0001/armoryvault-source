@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.0.3] - 2026-12-18
+
+### Changed
+- Updated Rust and frontend dependencies (`rusqlite` 0.44.0, `rfd` 0.18.0, `@tauri-apps/plugin-dialog` 2.9.0, `zustand` 5.1.0, `react-router-dom` 7.18.7, `lucide-react` 1.90.0, `vite` 8.4.2, and test/security lockfile refreshes).
+- Fixed release finalization to include `.rpm` packages and locally signed macOS builds in `SHA256SUMS.txt` and to sign uploaded macOS `.app.tar.gz` bundles into `latest.json`.
+
 ## [4.0.2] - 2026-12-02
 
 ### Security & Vault Hardening
