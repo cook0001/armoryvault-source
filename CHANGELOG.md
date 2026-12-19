@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.0.4] - 2026-12-18
+
+### Changed
+- Route updater endpoint checks through `updates.patchcraft.dev` with GitHub fallback (`src-tauri/tauri.conf.json`).
+
 ## [4.0.3] - 2026-12-18
 
 ### Changed
